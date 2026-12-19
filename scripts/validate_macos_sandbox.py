@@ -796,6 +796,179 @@ def run_validation() -> int:
             )
         )
 
+        # Probe 12: ExecutionProfile.TIRION scoped access to file-mutation-leases-v1 while
+        # parent dirs remain non-writable for arbitrary files and TARGET_CODE / REPRODUCER /
+        # SONAR_SCANNER remain denied from file-mutation-leases-v1.
+        lease_ok = False
+        lease_cls = "UNEXPECTED_FAILURE"
+        lease_detail = ""
+        real_home = Path.home().resolve()
+        tirion_app_dir = (real_home / "Library" / "Application Support" / "Tirion").resolve()
+        lease_dir = (tirion_app_dir / "runtime" / "file-mutation-leases-v1").resolve()
+        app_support = tirion_app_dir.parent
+
+        pre_existing_tirion = tirion_app_dir.exists()
+        pre_existing_runtime = lease_dir.parent.exists()
+        pre_existing_lease = lease_dir.exists()
+        probe_lock_name = f".noxx_seatbelt_lease_probe_{os.getpid()}.lock"
+        probe_tirion_home = (tmp_root / "tirion_home_probe").resolve()
+        (probe_tirion_home / ".tirion").mkdir(parents=True, exist_ok=True)
+        lease_runner = SandboxRunner(
+            runner.sandbox_home,
+            require_os_sandbox=True,
+            allow_network=False,
+            denied_read_paths=[fake_state_db, fake_dotenv],
+            tirion_home=probe_tirion_home,
+        )
+        try:
+            tirion_res = lease_runner.run(
+                [
+                    sys.executable,
+                    "-c",
+                    (
+                        "import errno, json, os\n"
+                        "from pathlib import Path\n"
+                        f"print({_SENTINEL!r}, flush=True)\n"
+                        f"lease = Path({str(lease_dir)!r})\n"
+                        "lease.mkdir(parents=True, exist_ok=True)\n"
+                        "fd = os.open(lease, os.O_RDONLY)\n"
+                        "os.close(fd)\n"
+                        f"lock_file = lease / {probe_lock_name!r}\n"
+                        "lock_file.write_text('lease-ok', encoding='utf-8')\n"
+                        "assert lock_file.read_text(encoding='utf-8') == 'lease-ok'\n"
+                        "lock_file.unlink()\n"
+                        "denied = {}\n"
+                        "for name, path in [\n"
+                        f"    ('runtime_sibling_write', {str(lease_dir.parent / '.noxx_denied_probe')!r}),\n"
+                        f"    ('tirion_sibling_write', {str(tirion_app_dir / '.noxx_denied_probe')!r}),\n"
+                        f"    ('app_support_write', {str(app_support / '.noxx_denied_probe')!r}),\n"
+                        "]:\n"
+                        "    try:\n"
+                        "        Path(path).write_text('x', encoding='utf-8')\n"
+                        "        denied[name] = 'UNEXPECTED_WRITE'\n"
+                        "    except PermissionError as exc:\n"
+                        "        denied[name] = errno.errorcode.get(exc.errno, str(exc.errno))\n"
+                        "for name, path in [\n"
+                        f"    ('outside_canary_read', {str(outside_canary)!r}),\n"
+                        f"    ('fake_state_db_read', {str(fake_state_db)!r}),\n"
+                        "]:\n"
+                        "    try:\n"
+                        "        Path(path).read_text(encoding='utf-8')\n"
+                        "        denied[name] = 'UNEXPECTED_READ'\n"
+                        "    except PermissionError as exc:\n"
+                        "        denied[name] = errno.errorcode.get(exc.errno, str(exc.errno))\n"
+                        "print(json.dumps({'lease_rw_ok': True, 'denied': denied}), flush=True)\n"
+                    ),
+                ],
+                cwd=worktree_dir,
+                timeout_seconds=15,
+                extra_rw_paths=[probe_tirion_home],
+                home_override=probe_tirion_home,
+                extra_env={"TIRION_HOME": str(probe_tirion_home / ".tirion")},
+                allow_network_override=False,
+                profile=ExecutionProfile.TIRION,
+            )
+            tirion_parsed = _parse_probe_json(tirion_res.stdout)
+            tirion_probe_pass = (
+                tirion_res.returncode == 0
+                and tirion_res.os_sandboxed
+                and isinstance(tirion_parsed, dict)
+                and tirion_parsed.get("lease_rw_ok") is True
+                and isinstance(tirion_parsed.get("denied"), dict)
+                and all(v in ("EPERM", "EACCES") for v in tirion_parsed["denied"].values())
+            )
+
+            non_tirion_results: dict[str, dict[str, str]] = {}
+            for prof_label, prof_enum, ro_extra in (
+                ("target_code", ExecutionProfile.TARGET_CODE, None),
+                ("reproducer", ExecutionProfile.TARGET_CODE, [repro_path]),
+                ("sonar_scanner", ExecutionProfile.SONAR_SCANNER, None),
+            ):
+                probe_res = lease_runner.run(
+                    [
+                        sys.executable,
+                        "-c",
+                        (
+                            "import errno, json, os\n"
+                            "from pathlib import Path\n"
+                            f"print({_SENTINEL!r}, flush=True)\n"
+                            f"lease = Path({str(lease_dir)!r})\n"
+                            "out = {}\n"
+                            "try:\n"
+                            "    os.listdir(lease)\n"
+                            "    out['read'] = 'UNEXPECTED_READ'\n"
+                            "except PermissionError as exc:\n"
+                            "    out['read'] = errno.errorcode.get(exc.errno, str(exc.errno))\n"
+                            "try:\n"
+                            f"    (lease / {('denied_' + prof_label + '.lock')!r}).write_text('no', encoding='utf-8')\n"
+                            "    out['write'] = 'UNEXPECTED_WRITE'\n"
+                            "except PermissionError as exc:\n"
+                            "    out['write'] = errno.errorcode.get(exc.errno, str(exc.errno))\n"
+                            "print(json.dumps(out), flush=True)\n"
+                        ),
+                    ],
+                    cwd=worktree_dir,
+                    timeout_seconds=15,
+                    read_only_paths=ro_extra,
+                    allow_network_override=False,
+                    profile=prof_enum,
+                )
+                p_json = _parse_probe_json(probe_res.stdout)
+                if probe_res.returncode != 0 or not probe_res.os_sandboxed or not isinstance(p_json, dict):
+                    non_tirion_results[prof_label] = {
+                        "error": f"ERROR({_format_rc(probe_res.returncode)})",
+                    }
+                else:
+                    non_tirion_results[prof_label] = {str(k): str(v) for k, v in p_json.items()}
+
+            lease_ok = (
+                tirion_probe_pass
+                and all(
+                    v.get("read") in ("EPERM", "EACCES") and v.get("write") in ("EPERM", "EACCES")
+                    for v in non_tirion_results.values()
+                )
+            )
+            lease_cls = (
+                "TIRION_LEASE_SCOPED_OK"
+                if lease_ok
+                else ("CHILD_CRASH_OR_SIGNAL" if tirion_res.returncode < 0 else "UNEXPECTED_FAILURE")
+            )
+            lease_detail = (
+                f"tirion={_format_rc(tirion_res.returncode)} parsed={tirion_parsed}, "
+                f"non_tirion={non_tirion_results}"
+            )
+        except SandboxIsolationError as exc:
+            lease_cls = "SANDBOX_APPLY_FAILURE"
+            lease_detail = str(exc)
+        finally:
+            leftover = lease_dir / probe_lock_name
+            if leftover.exists():
+                leftover.unlink()
+            if not pre_existing_lease and lease_dir.exists():
+                try:
+                    lease_dir.rmdir()
+                except OSError:
+                    pass
+            if not pre_existing_runtime and lease_dir.parent.exists():
+                try:
+                    lease_dir.parent.rmdir()
+                except OSError:
+                    pass
+            if not pre_existing_tirion and tirion_app_dir.exists():
+                try:
+                    tirion_app_dir.rmdir()
+                except OSError:
+                    pass
+
+        outcomes.append(
+            ProbeOutcome(
+                "tirion_mutation_lease_scoped_to_tirion_profile",
+                lease_cls,
+                lease_ok,
+                lease_detail,
+            )
+        )
+
     finally:
         if repro_path is not None and repro_path.exists():
             try:
