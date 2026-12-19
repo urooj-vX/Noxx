@@ -39,7 +39,17 @@ class MorningReportTests(unittest.TestCase):
                     issue_url="https://github.com/org/repo/issues/2",
                     stage=Stage.DONE,
                     outcome=Outcome.REPRODUCED_ONLY,
-                    repair_attempts=[{"attempt": 1}, {"attempt": 2}, {"attempt": 3}],
+                    repair_attempts=[
+                        {"attempt": 1},
+                        {"attempt": 2},
+                        {
+                            "attempt": 3,
+                            "repair_outcome": "no_patch_applied",
+                            "patch_applied": False,
+                            "cli_outcome": "success",
+                            "tirion_excerpt": "mutation lease blocked",
+                        },
+                    ],
                     verification={
                         "sonarqube_gate_passed": False,
                         "failure_reasons": ["SonarQube quality gate did not pass (ERROR)"],
@@ -71,6 +81,9 @@ class MorningReportTests(unittest.TestCase):
             self.assertIn("**Couldn't reproduce:** 1", text)
             self.assertIn("https://github.com/org/fork/pull/10", text)
             self.assertIn("SonarQube quality gate did not pass (ERROR)", text)
+            self.assertIn("repair_outcome=`no_patch_applied`", text)
+            self.assertIn("patch_applied=`False`", text)
+            self.assertIn("mutation lease blocked", text)
 
 
 if __name__ == "__main__":
