@@ -15,6 +15,7 @@ from urllib.error import HTTPError
 from omega_client import connect
 
 from noxx.config import load_config
+from noxx.git_ops import commit_and_push_branch
 from noxx.logging_utils import RunLogger
 from noxx.models import GitHubIssue, Outcome, SonarResult, Stage
 from noxx.omega_runtime import OmegaExecutionError
@@ -82,9 +83,15 @@ class _FakeHTTPResponse:
 class _InProcessOmegaTransport:
     """Simulates Omega Studio HTTP /studio/v1 including idempotency-key deduplication."""
 
-    def __init__(self, gh: _FakeGitHub, tirion: _IncrementalTirion) -> None:
+    def __init__(
+        self,
+        gh: _FakeGitHub,
+        tirion: _IncrementalTirion,
+        target_repo: Path | None = None,
+    ) -> None:
         self.gh = gh
         self.tirion = tirion
+        self.target_repo = target_repo
         self.requests: list[dict[str, Any]] = []
         self.seen_runs_by_key: dict[str, dict[str, Any]] = {}
         self.run_counter = 0
@@ -155,7 +162,26 @@ class _InProcessOmegaTransport:
                 repro = execute_stage(stage="reproduce", payload=inp, github=self.gh, tirion=self.tirion, sonar=sonar)
                 if repro.get("baseline_failed"):
                     execute_stage(stage="repair", payload=inp, github=self.gh, tirion=self.tirion, sonar=sonar)
-                    execute_stage(stage="verify", payload=inp, github=self.gh, tirion=self.tirion, sonar=sonar)
+                    push_fn = (
+                        (
+                            lambda wt, branch, msg: commit_and_push_branch(
+                                wt,
+                                branch_name=branch,
+                                commit_message=msg,
+                                target_repo_dir=self.target_repo,
+                            )
+                        )
+                        if self.target_repo is not None
+                        else None
+                    )
+                    execute_stage(
+                        stage="verify",
+                        payload=inp,
+                        github=self.gh,
+                        tirion=self.tirion,
+                        sonar=sonar,
+                        push_branch=push_fn,
+                    )
             resp = {"id": f"omega-run-{self.run_counter}", "status": "succeeded", "output": triage}
             if idem_key:
                 self.seen_runs_by_key[idem_key] = resp
@@ -248,14 +274,14 @@ project_key = "proj"
         )
         gh = _FakeGitHub({21: issue})
         tirion = _IncrementalTirion()
-        transport = _InProcessOmegaTransport(gh, tirion)
-        # 1) Initial run: 503 transport error -> retry with SAME key d1 -> fails after reproduce!
-        # 2) First resume: fails immediately (d2)
-        # 3) Second resume: succeeds (d3), running repair+verify without re-running triage/reproduce
-        transport.scripted_behaviors = ["503", "fail_after_repro", "fail_immediately", "succeed"]
 
         with tempfile.TemporaryDirectory() as tmp:
-            cfg_file, _ = self._setup_workspace(Path(tmp))
+            cfg_file, target_repo = self._setup_workspace(Path(tmp))
+            transport = _InProcessOmegaTransport(gh, tirion, target_repo=target_repo)
+            # 1) Initial run: 503 transport error -> retry with SAME key d1 -> fails after reproduce!
+            # 2) First resume: fails immediately (d2)
+            # 3) Second resume: succeeds (d3), running repair+verify without re-running triage/reproduce
+            transport.scripted_behaviors = ["503", "fail_after_repro", "fail_immediately", "succeed"]
             cfg = load_config(cfg_file)
             store = CheckpointStore(cfg.state_db_path)
             logger = RunLogger(cfg.logs_dir, "run-omega-resume")
