@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -132,14 +133,19 @@ def _run_git(
     )
 
 
-def _resolve_workspace_git(worktree_dir: Path) -> tuple[Path | None, Path | None]:
-    """Locate isolated external git_dir (preferred) and sanitize it before host git commands."""
+def _resolve_workspace_git(
+    worktree_dir: Path,
+    *,
+    sanitize: bool = False,
+) -> tuple[Path | None, Path | None]:
+    """Locate isolated external git_dir (preferred); sanitize only when explicitly requested."""
     resolved = worktree_dir.resolve()
     ext_meta = _external_git_meta_dir(resolved)
     if ext_meta is not None:
-        _sanitize_git_meta_dir(ext_meta)
+        if sanitize:
+            _sanitize_git_meta_dir(ext_meta)
         return ext_meta, resolved
-    if (resolved / ".git").is_dir():
+    if sanitize and (resolved / ".git").is_dir():
         _sanitize_git_meta_dir(resolved / ".git")
     return None, None
 
@@ -264,6 +270,35 @@ def has_working_tree_changes(worktree_dir: Path) -> bool:
     return bool(tracked or untracked)
 
 
+def compute_worktree_diff_fingerprint(worktree_dir: Path) -> str:
+    """Return a deterministic SHA-256 fingerprint of HEAD plus stageable worktree edits."""
+    tracked, untracked = _list_stageable_files(worktree_dir)
+    if not tracked and not untracked:
+        return ""
+    git_dir, wt = _resolve_workspace_git(worktree_dir)
+    effective_wt = (wt or worktree_dir).resolve()
+    head_sha = _run_git(
+        ["rev-parse", "HEAD"],
+        cwd=worktree_dir,
+        git_dir=git_dir,
+        work_tree=wt,
+    ).stdout.strip()
+    digest = hashlib.sha256()
+    digest.update(f"HEAD:{head_sha}\n".encode("utf-8"))
+    for rel in sorted(dict.fromkeys([*tracked, *untracked])):
+        target = (effective_wt / rel).resolve()
+        if not target.is_relative_to(effective_wt):
+            raise RuntimeError(f"Changed file path escaped worktree: {rel}")
+        if target.is_file():
+            file_hash = hashlib.sha256(target.read_bytes()).hexdigest()
+            digest.update(f"FILE:{rel}:{file_hash}\n".encode("utf-8"))
+        elif target.is_symlink():
+            digest.update(f"LINK:{rel}:{os.readlink(target)}\n".encode("utf-8"))
+        else:
+            digest.update(f"DELETED:{rel}\n".encode("utf-8"))
+    return digest.hexdigest()
+
+
 def diff_summary(worktree_dir: Path) -> str:
     """Return git diff --stat against HEAD without invoking external diff or textconv drivers."""
     git_dir, wt = _resolve_workspace_git(worktree_dir)
@@ -286,7 +321,7 @@ def commit_and_push_branch(
     remote: str = "origin",
 ) -> str:
     """Stage allowed changes safely, commit, and push using externalized/neutralized git config."""
-    git_dir, wt = _resolve_workspace_git(worktree_dir)
+    git_dir, wt = _resolve_workspace_git(worktree_dir, sanitize=True)
     tracked, untracked = _list_stageable_files(worktree_dir)
     if tracked:
         _run_git(
