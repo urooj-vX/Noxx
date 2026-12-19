@@ -339,9 +339,22 @@ class SandboxRunner:
         rw_subpaths = " ".join(f"(subpath {_sbpl_quote(str(p))})" for p in rw_paths)
 
         real_home = _resolve_real_home()
+        tirion_app_support_dir = (
+            real_home / "Library" / "Application Support" / "Tirion"
+        ).resolve()
+        tirion_lease_dir = (
+            tirion_app_support_dir / "runtime" / "file-mutation-leases-v1"
+        ).resolve()
+
         extra_denied: list[Path] = []
         if profile != ExecutionProfile.TIRION:
-            extra_denied.extend([self.tirion_home, self.tirion_home / ".tirion"])
+            extra_denied.extend(
+                [
+                    self.tirion_home,
+                    self.tirion_home / ".tirion",
+                    tirion_app_support_dir,
+                ]
+            )
         sensitive_paths = list(
             dict.fromkeys(
                 [
@@ -367,9 +380,15 @@ class SandboxRunner:
         post_deny_profile_rules: list[str] = []
         if profile == ExecutionProfile.TIRION:
             # Tirion validates parent directory ownership/mode with O_RDONLY from `/` down
-            # to `$TIRION_HOME/workspaces`. Grant non-recursive literal `file-read-data` ONLY
-            # on exact ancestor directories (never subpaths), leaving ~/.ssh, ~/.tirion, etc. denied.
-            ancestor_targets = [resolved_wt, self.sandbox_home, self.tirion_home]
+            # to `$TIRION_HOME/workspaces` and `~/Library/Application Support/Tirion/runtime/file-mutation-leases-v1`.
+            # Grant non-recursive literal `file-read-data` ONLY on exact ancestor directories
+            # (never subpaths like `~/Library` or `~/Library/Application Support`), leaving sensitive paths denied.
+            ancestor_targets = [
+                resolved_wt,
+                self.sandbox_home,
+                self.tirion_home,
+                tirion_lease_dir,
+            ]
             resolved_tirion: Path | None = None
             if tirion_home_dir is not None:
                 candidate = tirion_home_dir.resolve()
@@ -380,6 +399,16 @@ class SandboxRunner:
                     ancestor_targets.append(candidate)
             extra_profile_rules.extend(
                 _literal_ancestor_read_rules(ancestor_targets, blocked_subpaths=sensitive_paths)
+            )
+            # Scoped read/write exclusively for Tirion's local file-mutation lease directory,
+            # plus exact directory creation on its immediate missing parents without exposing siblings.
+            extra_profile_rules.append(
+                "(allow file-write-create "
+                f"(literal {_sbpl_quote(str(tirion_app_support_dir))}) "
+                f"(literal {_sbpl_quote(str(tirion_lease_dir.parent))}))"
+            )
+            extra_profile_rules.append(
+                f"(allow file-read* file-write* (subpath {_sbpl_quote(str(tirion_lease_dir))}))"
             )
 
             if resolved_tirion is not None:
@@ -446,18 +475,27 @@ class SandboxRunner:
         tirion_home_dir: Path | None = None,
     ) -> tuple[list[str], bool]:
         if profile != ExecutionProfile.TIRION:
+            tirion_app_support_dir = (
+                _resolve_real_home() / "Library" / "Application Support" / "Tirion"
+            ).resolve()
             for candidate in read_only_paths or []:
-                if candidate.resolve().is_relative_to(self.tirion_home):
+                resolved = candidate.resolve()
+                if resolved.is_relative_to(self.tirion_home) or resolved.is_relative_to(
+                    tirion_app_support_dir
+                ):
                     raise SandboxIsolationError(
-                        "Non-TIRION execution profiles cannot mount dedicated tirion_home."
+                        "Non-TIRION execution profiles cannot mount dedicated Tirion directories."
                     )
             for candidate in extra_rw_paths or []:
                 resolved = candidate.resolve()
-                if resolved.is_relative_to(self.tirion_home) or self.tirion_home.is_relative_to(
-                    resolved
+                if (
+                    resolved.is_relative_to(self.tirion_home)
+                    or self.tirion_home.is_relative_to(resolved)
+                    or resolved.is_relative_to(tirion_app_support_dir)
+                    or tirion_app_support_dir.is_relative_to(resolved)
                 ):
                     raise SandboxIsolationError(
-                        "Non-TIRION execution profiles cannot mount dedicated tirion_home."
+                        "Non-TIRION execution profiles cannot mount dedicated Tirion directories."
                     )
 
         if not self.require_os_sandbox:
@@ -558,14 +596,17 @@ class SandboxRunner:
         profile: ExecutionProfile = ExecutionProfile.TARGET_CODE,
     ) -> SandboxResult:
         """Execute a command under the centralized OS isolation and environment policy."""
-        if (
-            home_override is not None
-            and profile != ExecutionProfile.TIRION
-            and home_override.resolve().is_relative_to(self.tirion_home)
-        ):
-            raise SandboxIsolationError(
-                "Non-TIRION execution profiles cannot override HOME to dedicated tirion_home."
-            )
+        if home_override is not None and profile != ExecutionProfile.TIRION:
+            resolved_home_override = home_override.resolve()
+            tirion_app_support_dir = (
+                _resolve_real_home() / "Library" / "Application Support" / "Tirion"
+            ).resolve()
+            if resolved_home_override.is_relative_to(
+                self.tirion_home
+            ) or resolved_home_override.is_relative_to(tirion_app_support_dir):
+                raise SandboxIsolationError(
+                    "Non-TIRION execution profiles cannot override HOME to dedicated Tirion directories."
+                )
         run_tmp = self.create_run_tmp_dir(prefix=f"{profile.value}-")
         try:
             env = self.build_clean_env(
