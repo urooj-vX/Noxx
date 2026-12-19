@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "noxx"
+version = "0.1.0"
+description = "Autonomous overnight GitHub issue triage, reproduction, repair, and verification orchestrator."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "omega-client>=0.1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+noxx = "noxx.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
