@@ -553,6 +553,168 @@ class SonarQubeClientTests(unittest.TestCase):
             self.assertNotIn("/Users/host_leak", captured["java_opts"])
             self.assertIn(f"-Dsonar.scanner.javaOpts=-Xmx1g -Duser.home={expected_home}", captured["argv"])
 
+    def test_zero_exit_scanner_cannot_infer_ok_when_quality_gate_missing_or_malformed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scanner = root / "us-scanner.py"
+            scanner.write_text(
+                f"#!{sys.executable}\n"
+                "import sys\n"
+                "if '--version' in sys.argv:\n"
+                "    print('SonarScanner CLI 8.5.0.16571')\n"
+                "sys.exit(0)\n",
+                encoding="utf-8",
+            )
+            scanner.chmod(0o755)
+            cfg = SonarQubeConfig(
+                enabled=True,
+                host_url="https://sonarqube.us",
+                region="us",
+                project_key="urooj-vX_noxx-sandbox-lab",
+                scanner_binary=str(scanner),
+            )
+            sb = SandboxRunner(root / "sb", require_os_sandbox=False)
+            client = SonarQubeClient(cfg, sandbox=sb)
+
+            os.environ["SONAR_TOKEN"] = "sqp_test"
+            try:
+                # 1. Missing projectStatus key even when scanner exited 0
+                with patch("urllib.request.urlopen", return_value=_FakeResponse({"unexpected": {}})):
+                    res_malformed = client.check_quality_gate(worktree_dir=root, branch_name="main")
+                self.assertTrue(res_malformed.executed)
+                self.assertFalse(res_malformed.passed)
+                self.assertEqual(res_malformed.status, "API_ERROR")
+
+                # 2. Failed gate with actionable issue details even when scanner exited 0
+                def _fake_fail_and_issues(req: Any, timeout: float = 30) -> _FakeResponse:
+                    del timeout
+                    if "/api/qualitygates/project_status" in req.full_url:
+                        return _FakeResponse({"projectStatus": {"status": "ERROR", "conditions": []}})
+                    return _FakeResponse(
+                        {
+                            "issues": [
+                                {
+                                    "component": "proj:src/calculator.py",
+                                    "line": 19,
+                                    "rule": "python:S1234",
+                                    "severity": "MAJOR",
+                                    "message": "Fix issue",
+                                }
+                            ]
+                        }
+                    )
+
+                with patch("urllib.request.urlopen", side_effect=_fake_fail_and_issues):
+                    res_err = client.check_quality_gate(worktree_dir=root, branch_name="main")
+                self.assertTrue(res_err.executed)
+                self.assertFalse(res_err.passed)
+                self.assertEqual(res_err.status, "ERROR")
+                self.assertIn("python:S1234", res_err.details)
+            finally:
+                os.environ.pop("SONAR_TOKEN", None)
+
+    def test_fetch_quality_gate_by_analysis_id_enforces_provenance_and_parses_ce_task(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = SonarQubeConfig(
+                enabled=True,
+                host_url="https://sonarqube.us",
+                region="us",
+                project_key="urooj-vX_noxx-sandbox-lab",
+                organization="urooj-vx",
+                scanner_binary="/opt/homebrew/bin/sonar-scanner",
+            )
+            sb = SandboxRunner(root / "sb", require_os_sandbox=False)
+            client = SonarQubeClient(cfg, sandbox=sb)
+
+            # Missing analysisId / project / server mismatch fail closed even before network
+            r_missing = client.fetch_quality_gate_by_analysis_id(analysis_id="", token="sqp_t")
+            self.assertFalse(r_missing.passed)
+            self.assertEqual(r_missing.status, "MISSING_ANALYSIS_ID")
+
+            r_proj = client.fetch_quality_gate_by_analysis_id(
+                analysis_id="aid-1",
+                expected_project_key="other-proj",
+                token="sqp_t",
+            )
+            self.assertFalse(r_proj.passed)
+            self.assertEqual(r_proj.status, "PROJECT_MISMATCH")
+
+            r_srv = client.fetch_quality_gate_by_analysis_id(
+                analysis_id="aid-1",
+                expected_server_url="https://sonarcloud.io",
+                token="sqp_t",
+            )
+            self.assertFalse(r_srv.passed)
+            self.assertEqual(r_srv.status, "SERVER_MISMATCH")
+
+            # CE task -> matching analysisId -> OK Quality Gate populates full provenance
+            seen_urls: list[str] = []
+
+            def _fake_ok_flow(req: Any, timeout: float = 30) -> _FakeResponse:
+                del timeout
+                seen_urls.append(req.full_url)
+                if "/api/ce/task" in req.full_url:
+                    return _FakeResponse(
+                        {
+                            "task": {
+                                "id": "ce-123",
+                                "status": "SUCCESS",
+                                "analysisId": "aid-match",
+                                "componentKey": "urooj-vX_noxx-sandbox-lab",
+                            }
+                        }
+                    )
+                if "analysisId=aid-match" in req.full_url:
+                    return _FakeResponse({"projectStatus": {"status": "OK", "conditions": []}})
+                raise AssertionError(f"Unexpected URL: {req.full_url}")
+
+            with patch("urllib.request.urlopen", side_effect=_fake_ok_flow):
+                res_ok = client.fetch_quality_gate_by_analysis_id(
+                    analysis_id="aid-match",
+                    ce_task_id="ce-123",
+                    expected_project_key="urooj-vX_noxx-sandbox-lab",
+                    expected_server_url="https://sonarqube.us",
+                    token="sqp_t",
+                )
+            self.assertTrue(res_ok.executed)
+            self.assertTrue(res_ok.passed)
+            self.assertEqual(res_ok.status, "OK")
+            self.assertEqual(res_ok.sonar_status, "OK")
+            self.assertEqual(res_ok.analysis_id, "aid-match")
+            self.assertEqual(res_ok.ce_task_id, "ce-123")
+            self.assertEqual(res_ok.project_key, "urooj-vX_noxx-sandbox-lab")
+            self.assertEqual(res_ok.server_url, "https://sonarqube.us")
+            self.assertEqual(
+                seen_urls,
+                [
+                    "https://sonarqube.us/api/ce/task?id=ce-123",
+                    "https://sonarqube.us/api/qualitygates/project_status?analysisId=aid-match",
+                ],
+            )
+
+            # CE task resolving to a different analysisId must fail closed
+            with patch(
+                "urllib.request.urlopen",
+                return_value=_FakeResponse(
+                    {
+                        "task": {
+                            "id": "ce-123",
+                            "status": "SUCCESS",
+                            "analysisId": "aid-other",
+                            "componentKey": "urooj-vX_noxx-sandbox-lab",
+                        }
+                    }
+                ),
+            ):
+                res_mismatch = client.fetch_quality_gate_by_analysis_id(
+                    analysis_id="aid-expected",
+                    ce_task_id="ce-123",
+                    token="sqp_t",
+                )
+            self.assertFalse(res_mismatch.passed)
+            self.assertEqual(res_mismatch.status, "ANALYSIS_ID_MISMATCH")
+
 
 if __name__ == "__main__":
     unittest.main()
