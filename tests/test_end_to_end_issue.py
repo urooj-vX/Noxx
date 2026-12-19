@@ -18,10 +18,14 @@ from noxx.config import (
     TirionConfig,
     VerificationConfig,
 )
+from noxx.git_ops import commit_and_push_branch
 from noxx.logging_utils import RunLogger
-from noxx.models import GitHubIssue, Outcome, SonarResult, Stage
+from noxx.models import GitHubIssue, Outcome, ReproducerArtifact, SonarResult, Stage, TriageResult
 from noxx.pipeline import IssuePipeline
-from noxx.reproducer_guard import is_outside_directory
+from noxx.reproducer_guard import ReproducerGuard, is_outside_directory
+from noxx.roles.repair import RepairRole
+from noxx.roles.verify import VerifyRole
+from noxx.sandbox import SandboxRunner
 from noxx.stage_cli import execute_stage
 from noxx.state import CheckpointStore
 from noxx.tirion_runner import TirionRunResult
@@ -145,10 +149,17 @@ class _FakeOmegaThreads:
 
 
 class _FakeOmegaRuns:
-    def __init__(self, gh: _FakeGitHub, tirion: _FeedbackDrivenTirion, sonar: _CodeInspectingSonar) -> None:
+    def __init__(
+        self,
+        gh: _FakeGitHub,
+        tirion: _FeedbackDrivenTirion,
+        sonar: _CodeInspectingSonar,
+        target_repo: Path | None = None,
+    ) -> None:
         self.gh = gh
         self.tirion = tirion
         self.sonar = sonar
+        self.target_repo = target_repo
 
     def wait(self, payload: dict[str, object], *, thread_id: str, **kwargs: object) -> dict[str, object]:
         del kwargs
@@ -160,14 +171,39 @@ class _FakeOmegaRuns:
         if not repro_out.get("baseline_failed"):
             return {"id": "omega-run-1", "thread_id": thread_id, "status": "succeeded", "output": repro_out}
         execute_stage(stage="repair", payload=inp, github=self.gh, tirion=self.tirion, sonar=self.sonar)
-        verify_out = execute_stage(stage="verify", payload=inp, github=self.gh, tirion=self.tirion, sonar=self.sonar)
+        push_fn = (
+            (
+                lambda wt, branch, msg: commit_and_push_branch(
+                    wt,
+                    branch_name=branch,
+                    commit_message=msg,
+                    target_repo_dir=self.target_repo,
+                )
+            )
+            if self.target_repo is not None
+            else None
+        )
+        verify_out = execute_stage(
+            stage="verify",
+            payload=inp,
+            github=self.gh,
+            tirion=self.tirion,
+            sonar=self.sonar,
+            push_branch=push_fn,
+        )
         return {"id": "omega-run-1", "thread_id": thread_id, "status": "succeeded", "output": verify_out}
 
 
 class _FakeOmegaClient:
-    def __init__(self, gh: _FakeGitHub, tirion: _FeedbackDrivenTirion, sonar: _CodeInspectingSonar) -> None:
+    def __init__(
+        self,
+        gh: _FakeGitHub,
+        tirion: _FeedbackDrivenTirion,
+        sonar: _CodeInspectingSonar,
+        target_repo: Path | None = None,
+    ) -> None:
         self.threads = _FakeOmegaThreads()
-        self.runs = _FakeOmegaRuns(gh, tirion, sonar)
+        self.runs = _FakeOmegaRuns(gh, tirion, sonar, target_repo=target_repo)
 
     def entries(self) -> dict[str, list[dict[str, str]]]:
         return {"entries": [{"id": "noxx-issue-pipeline", "kind": "workflow", "label": "Noxx"}]}
@@ -258,7 +294,7 @@ project_key = "slug-proj"
             gh = _FakeGitHub({12: issue})
             tirion = _FeedbackDrivenTirion()
             sonar = _CodeInspectingSonar()
-            omega_client = _FakeOmegaClient(gh, tirion, sonar)
+            omega_client = _FakeOmegaClient(gh, tirion, sonar, target_repo=target_repo)
 
             os.environ["OMEGA_TOKEN"] = "omega-test-token"
             try:
@@ -289,6 +325,8 @@ project_key = "slug-proj"
             self.assertTrue(cp.verification["sonarqube_gate_passed"])
             self.assertEqual(cp.draft_pr_url, "https://github.com/org/fork/pull/42")
             self.assertEqual(len(gh.draft_prs), 1)
+            self.assertIn("slug.py", gh.draft_prs[0]["body"])
+            self.assertIn("1 file changed", gh.draft_prs[0]["body"])
             self.assertTrue(is_outside_directory(Path(cp.reproducer["path"]), Path(cp.worktree_path)))
 
             log_lines = [
@@ -369,6 +407,100 @@ project_key = "slug-proj"
             self.assertEqual(cp.outcome, Outcome.COULD_NOT_REPRODUCE)
             self.assertEqual(tirion.prompts, [])
             self.assertEqual(gh.draft_prs, [])
+
+    def test_final_classification_requires_explicit_ok_quality_gate_and_all_five_gates(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            wt = root / "wt"
+            _create_target_fork(wt)
+            (wt / "slug.py").write_text(
+                "def slugify(text: str) -> str:\n    return '-'.join(text.strip().lower().split())\n",
+                encoding="utf-8",
+            )
+            repro_dir = root / "repro"
+            guard = ReproducerGuard(repro_dir)
+            repro_path, sha = guard.write_and_lock(
+                15,
+                "from slug import slugify\ndef test_repro():\n    assert slugify('a  b') == 'a-b'\n",
+                worktree_dir=wt,
+            )
+            repro = ReproducerArtifact(
+                path=str(repro_path),
+                sha256=sha,
+                baseline_commit="deadbeef",
+                baseline_failed=True,
+                baseline_output="AssertionError",
+            )
+            cfg = self._make_config(wt, root / "rt", omega_enabled=False)
+            sb = SandboxRunner(root / "sb", require_os_sandbox=False)
+            logger = RunLogger(root / "logs", "classify-gates")
+            issue = GitHubIssue(number=15, title="Slug spaces", body="fix")
+            triage = TriageResult(actionable=True, summary="fix", suspected_files=["slug.py"])
+
+            class _FixedAgent:
+                def run_repair(self, *, worktree_dir: Path, prompt: str, attempt: int) -> TirionRunResult:  # noqa: ARG002
+                    return TirionRunResult(exit_code=0, outcome="success", final_text="fixed", session_id="s1")
+
+            class _StubSonar:
+                def __init__(self, result: SonarResult) -> None:
+                    self._result = result
+
+                def check_quality_gate(self, *, worktree_dir: Path, branch_name: str) -> SonarResult:  # noqa: ARG002
+                    return self._result
+
+            # 1. Missing / disabled / unexecuted / non-OK Quality Gate NEVER yields verified_fix or verified=True
+            for non_ok in (
+                SonarResult(executed=False, passed=True, status="OK", details="inconsistent"),
+                SonarResult(executed=False, passed=False, status="NOT_CONFIGURED"),
+                SonarResult(executed=True, passed=False, status="PENDING"),
+                SonarResult(executed=True, passed=False, status="ERROR", details="gate failed"),
+                SonarResult(executed=True, passed=False, status="API_UNAVAILABLE"),
+                SonarResult(executed=True, passed=True, status="WARN", details="not explicit OK"),
+            ):
+                stub = _StubSonar(non_ok)
+                v_res = VerifyRole(config=cfg, guard=guard, sandbox=sb, sonar=stub).run(
+                    repro, worktree_dir=wt, branch_name="noxx/issue-15"
+                )
+                self.assertFalse(v_res.verified, msg=f"VerifyRole must reject {non_ok}")
+                self.assertFalse(v_res.sonarqube_gate_passed, msg=f"Gate must fail closed for {non_ok}")
+
+                r_attempts = RepairRole(
+                    config=cfg,
+                    tirion=_FixedAgent(),
+                    guard=guard,
+                    sandbox=sb,
+                    sonar=stub,
+                    logger=logger,
+                ).run(issue, triage, repro, worktree_dir=wt, branch_name="noxx/issue-15")
+                if not (non_ok.executed and non_ok.passed):
+                    self.assertEqual(r_attempts[0].repair_outcome, "patch_failed_verification")
+                    self.assertFalse(r_attempts[0].sonar_passed)
+
+            # 2. Only when executed=True, passed=True, status=='OK' and all 4 other gates pass -> verified_fix & verified=True
+            ok_sonar = _StubSonar(SonarResult(executed=True, passed=True, status="OK", details="Quality gate OK"))
+            v_ok = VerifyRole(config=cfg, guard=guard, sandbox=sb, sonar=ok_sonar).run(
+                repro, worktree_dir=wt, branch_name="noxx/issue-15"
+            )
+            self.assertTrue(v_ok.verified)
+            self.assertTrue(v_ok.baseline_reproducer_failed)
+            self.assertTrue(v_ok.reproducer_hash_unchanged)
+            self.assertTrue(v_ok.post_patch_reproducer_passed)
+            self.assertTrue(v_ok.existing_tests_passed)
+            self.assertTrue(v_ok.sonarqube_gate_passed)
+
+            r_ok = RepairRole(
+                config=cfg,
+                tirion=_FixedAgent(),
+                guard=guard,
+                sandbox=sb,
+                sonar=ok_sonar,
+                logger=logger,
+            ).run(issue, triage, repro, worktree_dir=wt, branch_name="noxx/issue-15")
+            self.assertEqual(r_ok[0].repair_outcome, "verified_fix")
+            self.assertTrue(r_ok[0].patch_applied)
+            self.assertTrue(r_ok[0].reproducer_passed)
+            self.assertTrue(r_ok[0].existing_tests_passed)
+            self.assertTrue(r_ok[0].sonar_passed)
 
 
 if __name__ == "__main__":
