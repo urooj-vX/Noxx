@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from noxx.config import NoxxConfig
+from noxx.git_ops import compute_worktree_diff_fingerprint, has_working_tree_changes
 from noxx.models import ReproducerArtifact, VerificationResult
 from noxx.reproducer_guard import ReproducerGuard
 from noxx.sandbox import SandboxRunner
@@ -88,11 +89,23 @@ class VerifyRole:
             worktree_dir=worktree_dir,
             branch_name=branch_name,
         )
-        sonar_passed = sonar_res.executed and sonar_res.passed and sonar_res.status == "OK"
+        sonar_status_val = (sonar_res.sonar_status or sonar_res.status).strip().upper()
+        sonar_passed = (
+            sonar_res.executed
+            and sonar_res.passed
+            and sonar_res.status == "OK"
+            and sonar_status_val == "OK"
+        )
         if not sonar_passed:
             failure_reasons.append(
                 f"SonarQube quality gate did not pass ({sonar_res.status}): {sonar_res.details}"
             )
+
+        diff_fp = (
+            compute_worktree_diff_fingerprint(worktree_dir)
+            if has_working_tree_changes(worktree_dir)
+            else ""
+        )
 
         verified = (
             baseline_failed
@@ -111,4 +124,8 @@ class VerifyRole:
             verified=verified,
             failure_reasons=failure_reasons,
             sonar_details=f"{sonar_res.status}: {sonar_res.details}".strip(),
+            sonar_status=sonar_status_val,
+            sonar_analysis_id=sonar_res.analysis_id,
+            sonar_ce_task_id=sonar_res.ce_task_id,
+            diff_fingerprint=diff_fp,
         )
