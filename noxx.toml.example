@@ -1,0 +1,65 @@
+# Noxx Configuration Template (copy to noxx.toml)
+
+[github]
+# Fork where Noxx creates branches and draft PRs (never auto-merged)
+fork_repo = "your-org/target-repo-fork"
+# Optional upstream repo if issues live upstream while PRs target your fork
+issue_repo = "your-org/target-repo-fork"
+base_branch = "main"
+issue_label = "bug"
+max_issues = 5
+
+[paths]
+# Separate local clone of the target fork (kept outside Noxx's source tree)
+target_repo_dir = "../target-repo-fork"
+# Durable state, worktrees, reproducers, logs, and morning report live here
+runtime_dir = ".noxx_runtime"
+
+[omega]
+# Set enabled = true when running `omega serve --project ./omega.studio.json --port 4100`
+enabled = false
+url = "http://127.0.0.1:4100"
+entry_id = "noxx-issue-pipeline"
+# Client token env var used by Noxx; must match OMEGA_SERVE_TOKEN on `omega serve`
+token_env = "OMEGA_TOKEN"
+request_timeout_seconds = 60
+# Per-stage timeout for triage/reproduce/verify (seconds; default 1800)
+stage_timeout_seconds = 1800
+# Repair stage timeout (seconds; 0 = auto-size from max_repair_attempts * (tirion + sonar + verification) + 300s headroom)
+repair_stage_timeout_seconds = 0
+
+[tirion]
+binary = "tirion"
+provider_profile = "chatgpt-2"
+model = "gpt-6-luna"
+reasoning_effort = "high"
+timeout_seconds = 600
+max_repair_attempts = 3
+permission_mode = "fail-on-ask"
+
+[sandbox]
+# Fail closed if OS-level sandbox (macOS sandbox-exec / Linux bwrap) cannot be applied
+require_os_sandbox = true
+allow_network = false
+sandbox_exec_binary = "/usr/bin/sandbox-exec"
+
+[verification]
+# Command run inside the isolated sandbox for existing tests
+existing_test_command = ["pytest", "-q"]
+# Reproducer runner command; reproducer file path is appended automatically
+reproducer_command = ["pytest", "-q"]
+timeout_seconds = 180
+
+[sonarqube]
+# Set enabled = true and provide SONAR_TOKEN in host env to enforce Quality Gate
+enabled = false
+host_url = "https://sonarcloud.io"
+# Use region = "us" with host_url = "https://sonarqube.us" for SonarQube Cloud US
+region = ""
+project_key = ""
+organization = ""
+scanner_binary = "sonar-scanner"
+token_env = "SONAR_TOKEN"
+wait_seconds = 120
+# Set true only for SonarCloud / SonarQube Developer Edition+ (Community Edition rejects branch.name)
+use_branch_analysis = false
