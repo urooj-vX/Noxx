@@ -378,6 +378,108 @@ class SandboxRunnerTests(unittest.TestCase):
             (wt / ".git").write_text(f"gitdir: {gm2}\n", encoding="utf-8")
             self.assertIsNone(runner._resolve_scanner_git_meta(wt))
 
+    def test_tirion_mutation_lease_profile_is_scoped_exclusively_to_tirion(self) -> None:
+        from noxx.sandbox import _resolve_real_home
+
+        real_home = _resolve_real_home()
+        app_support = (real_home / "Library" / "Application Support").resolve()
+        tirion_app_support = (app_support / "Tirion").resolve()
+        lease_dir = (tirion_app_support / "runtime" / "file-mutation-leases-v1").resolve()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            worktree = root / "wt"
+            worktree.mkdir()
+            repro = root / "repro" / "test_repro.py"
+            repro.parent.mkdir()
+            repro.write_text("assert True\n", encoding="utf-8")
+            sandbox_home = root / "sandbox_home"
+            tirion_home = root / "tirion_home"
+            iso_tirion = tirion_home / ".tirion"
+            iso_tirion.mkdir(parents=True)
+            runtime_state = root / "state.db"
+
+            runner = SandboxRunner(
+                sandbox_home,
+                require_os_sandbox=True,
+                allow_network=False,
+                tirion_home=tirion_home,
+                denied_read_paths=[runtime_state],
+            )
+            run_tmp = runner.create_run_tmp_dir(prefix="tirion-lease-")
+
+            tirion_prof = runner.build_macos_seatbelt_profile(
+                worktree_dir=worktree,
+                extra_rw_paths=[tirion_home],
+                run_tmp_dir=run_tmp,
+                allow_network_override=True,
+                profile=ExecutionProfile.TIRION,
+                tirion_home_dir=iso_tirion,
+            )
+
+            # Exact literal ancestor traversal down to runtime without broad subpath grants
+            for anc in (
+                real_home,
+                real_home / "Library",
+                app_support,
+                tirion_app_support,
+                lease_dir.parent,
+            ):
+                self.assertIn(f'(allow file-read-data (literal "{anc}"))', tirion_prof)
+                self.assertNotIn(f'(allow file-read* (subpath "{anc}"))', tirion_prof)
+                self.assertNotIn(f'(allow file-read* file-write* (subpath "{anc}"))', tirion_prof)
+
+            self.assertNotIn(f'(subpath "{real_home / "Library"}")', tirion_prof)
+            self.assertNotIn(f'(subpath "{app_support}")', tirion_prof)
+            self.assertIn(
+                f'(allow file-write-create (literal "{tirion_app_support}") (literal "{lease_dir.parent}"))',
+                tirion_prof,
+            )
+            self.assertIn(f'(allow file-read* file-write* (subpath "{lease_dir}"))', tirion_prof)
+            # Host credentials & Noxx state.db remain denied under TIRION
+            self.assertIn(f'(subpath "{real_home / ".ssh"}")', tirion_prof)
+            self.assertIn(f'(subpath "{real_home / ".tirion"}")', tirion_prof)
+            self.assertIn(f'(subpath "{runtime_state.resolve()}")', tirion_prof)
+
+            # TARGET_CODE (normal and reproducer runs) & SONAR_SCANNER must explicitly deny Tirion lease dir
+            for name, profile_kind, ro_arg in (
+                ("target", ExecutionProfile.TARGET_CODE, None),
+                ("reproducer", ExecutionProfile.TARGET_CODE, [repro]),
+                ("scanner", ExecutionProfile.SONAR_SCANNER, None),
+            ):
+                prof = runner.build_macos_seatbelt_profile(
+                    worktree_dir=worktree,
+                    read_only_paths=ro_arg,
+                    run_tmp_dir=run_tmp,
+                    profile=profile_kind,
+                    tirion_home_dir=iso_tirion,
+                )
+                self.assertNotIn(str(lease_dir), prof, msg=name)
+                self.assertIn(f'(subpath "{tirion_app_support}")', prof, msg=name)
+                self.assertIn(f'(subpath "{tirion_home.resolve()}")', prof, msg=name)
+
+            # Fail closed if a non-TIRION profile attempts to mount the mutation-lease dir
+            off_runner = SandboxRunner(
+                sandbox_home,
+                require_os_sandbox=False,
+                tirion_home=tirion_home,
+            )
+            for restricted in (ExecutionProfile.TARGET_CODE, ExecutionProfile.SONAR_SCANNER):
+                with self.assertRaises(SandboxIsolationError):
+                    off_runner.run(
+                        [sys.executable, "-c", "pass"],
+                        cwd=worktree,
+                        extra_rw_paths=[lease_dir],
+                        profile=restricted,
+                    )
+                with self.assertRaises(SandboxIsolationError):
+                    off_runner.run(
+                        [sys.executable, "-c", "pass"],
+                        cwd=worktree,
+                        read_only_paths=[lease_dir],
+                        profile=restricted,
+                    )
+
 
 if __name__ == "__main__":
     unittest.main()
