@@ -6,11 +6,18 @@ import argparse
 import contextlib
 import json
 import sys
+from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
 
 from noxx.config import load_config
-from noxx.git_ops import commit_and_push_branch, diff_summary, prepare_issue_worktree
+from noxx.git_ops import (
+    commit_and_push_branch,
+    committed_diff_summary,
+    diff_summary,
+    has_working_tree_changes,
+    prepare_issue_worktree,
+)
 from noxx.github_client import GhCliClient, IssueSource
 from noxx.logging_utils import RunLogger
 from noxx.models import (
@@ -101,6 +108,7 @@ def execute_stage(
     github: IssueSource | None = None,
     tirion: RepairAgent | None = None,
     sonar: SonarGateChecker | None = None,
+    push_branch: Callable[[Path, str, str], str] | None = None,
 ) -> dict[str, object]:
     """Execute one idempotent workflow stage using consistent `runId` and SQLite checkpoints."""
     if "issueNumber" not in payload or "configPath" not in payload or not payload.get("runId"):
@@ -136,6 +144,7 @@ def execute_stage(
             cfg.paths.runtime_dir / "git_meta",
             cfg.paths.target_repo_dir,
             cfg_path.parent / ".env",
+            *([cfg.github.ssh_key_path] if cfg.github.ssh_key_path else []),
         ],
     )
     guard = ReproducerGuard(cfg.reproducers_dir)
@@ -261,11 +270,22 @@ def execute_stage(
                         {"draft_pr_url": existing_pr, "recovered_existing": True},
                     )
                 else:
-                    commit_sha = commit_and_push_branch(
-                        wt,
-                        branch_name=cp.branch_name,
-                        commit_message=f"fix: address issue #{issue.number} ({issue.title[:60]})",
-                        target_repo_dir=cfg.paths.target_repo_dir,
+                    commit_msg = f"fix: address issue #{issue.number} ({issue.title[:60]})"
+                    if push_branch is not None:
+                        commit_sha = push_branch(wt, cp.branch_name, commit_msg)
+                    else:
+                        commit_sha = commit_and_push_branch(
+                            wt,
+                            branch_name=cp.branch_name,
+                            commit_message=commit_msg,
+                            target_repo_dir=cfg.paths.target_repo_dir,
+                            expected_fork_repo=cfg.github.fork_repo,
+                            ssh_key_path=cfg.github.ssh_key_path,
+                        )
+                    stats = (
+                        diff_summary(wt)
+                        if has_working_tree_changes(wt)
+                        else committed_diff_summary(wt)
                     )
                     pr_url = gh.create_draft_pr(
                         head_branch=cp.branch_name,
@@ -273,7 +293,7 @@ def execute_stage(
                         title=f"[Noxx Draft] Fix #{issue.number}: {issue.title}",
                         body=(
                             f"Automated Night Shift draft PR for #{issue.number}.\n\n"
-                            f"Commit: `{commit_sha}`\n{diff_summary(wt)}\n"
+                            f"Commit: `{commit_sha}`\n{stats}\n"
                         ),
                     )
                     cp.draft_pr_url = pr_url

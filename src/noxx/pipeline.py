@@ -8,7 +8,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from noxx.config import NoxxConfig
-from noxx.git_ops import commit_and_push_branch, diff_summary, prepare_issue_worktree
+from noxx.git_ops import (
+    commit_and_push_branch,
+    committed_diff_summary,
+    diff_summary,
+    has_working_tree_changes,
+    prepare_issue_worktree,
+)
 from noxx.github_client import IssueSource
 from noxx.logging_utils import RunLogger
 from noxx.models import (
@@ -79,6 +85,7 @@ class IssuePipeline:
                 config.paths.runtime_dir / "git_meta",
                 config.paths.target_repo_dir,
                 env_dir / ".env",
+                *([config.github.ssh_key_path] if config.github.ssh_key_path else []),
             ],
         )
         self.triage_role = TriageRole()
@@ -108,6 +115,8 @@ class IssuePipeline:
                 branch_name=branch,
                 commit_message=msg,
                 target_repo_dir=self.config.paths.target_repo_dir,
+                expected_fork_repo=self.config.github.fork_repo,
+                ssh_key_path=self.config.github.ssh_key_path,
             )
         )
 
@@ -316,7 +325,11 @@ class IssuePipeline:
         commit_msg = f"fix: address issue #{issue.number} ({issue.title[:60]})"
         commit_sha = self._push_branch(worktree_dir, cp.branch_name, commit_msg)
 
-        stats = diff_summary(worktree_dir)
+        stats = (
+            diff_summary(worktree_dir)
+            if has_working_tree_changes(worktree_dir)
+            else committed_diff_summary(worktree_dir)
+        )
         pr_body = (
             f"Automated Night Shift draft PR for #{issue.number}.\n\n"
             "### Verification Gates\n"
