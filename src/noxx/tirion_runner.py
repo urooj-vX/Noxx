@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import tempfile
 from dataclasses import dataclass
@@ -11,7 +12,12 @@ from pathlib import Path
 from typing import Protocol
 
 from noxx.config import TirionConfig
-from noxx.sandbox import ExecutionProfile, SandboxIsolationError, SandboxRunner
+from noxx.sandbox import (
+    SENSITIVE_ENV_VARS,
+    ExecutionProfile,
+    SandboxIsolationError,
+    SandboxRunner,
+)
 
 TIRION_FORBIDDEN_ENV = frozenset(
     {
@@ -37,7 +43,7 @@ TIRION_ALLOWED_LLM_KEYS = frozenset(
 )
 
 _EXIT_CODE_OUTCOMES = {
-    0: "success",
+    0: "cli_completed",
     1: "failed",
     2: "usage_error",
     3: "not_found",
@@ -45,6 +51,42 @@ _EXIT_CODE_OUTCOMES = {
     130: "cancelled",
     143: "timeout",
 }
+
+_SECRET_TEXT_PATTERNS = (
+    re.compile(r"(?i)(bearer\s+|basic\s+)([A-Za-z0-9._~+/=-]{8,})"),
+    re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9_]{8,}|github_pat_[A-Za-z0-9_]{8,})\b"),
+    re.compile(r"\b(?:sq[upab]_[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9_-]{12,}|AKIA[0-9A-Z]{12,})\b"),
+    re.compile(
+        r'(?i)((?:access_token|refresh_token|id_token|api_key|token|secret|password)'
+        r'["\']?\s*[:=]\s*["\']?)([^\s"\',;}{]{6,})'
+    ),
+)
+
+
+def redact_sensitive_text(text: str) -> str:
+    """Scrub token-like substrings and configured secret env values from diagnostic text."""
+    if not text:
+        return ""
+    scrubbed = text
+    for env_key in SENSITIVE_ENV_VARS | TIRION_ALLOWED_LLM_KEYS:
+        secret_val = os.environ.get(env_key, "")
+        if len(secret_val) >= 6:
+            scrubbed = scrubbed.replace(secret_val, "[REDACTED]")
+    for pattern in _SECRET_TEXT_PATTERNS:
+        if pattern.groups >= 2:
+            scrubbed = pattern.sub(r"\1[REDACTED]", scrubbed)
+        else:
+            scrubbed = pattern.sub("[REDACTED]", scrubbed)
+    return scrubbed
+
+
+def build_redacted_excerpt(text: str, *, max_chars: int = 360) -> str:
+    """Return a compact, credential-redacted single-line excerpt for logs and feedback."""
+    scrubbed = redact_sensitive_text(text)
+    collapsed = " ".join(scrubbed.split())
+    if len(collapsed) <= max_chars:
+        return collapsed
+    return collapsed[: max_chars - 3].rstrip() + "..."
 
 
 @dataclass(frozen=True)
