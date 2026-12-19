@@ -1,0 +1,355 @@
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  createOmega,
+  defineWorkflow,
+  inputStep,
+  jsonObjectSchema,
+  outputStep,
+  tool,
+  toolStep,
+  workflowEdge,
+  type JsonObject,
+  type JsonValue,
+} from "@future-agi/omega-core";
+
+const DEFAULT_STAGE_TIMEOUT_MS = 30 * 60 * 1000;
+const DEFAULT_REPAIR_TIMEOUT_MS = 60 * 60 * 1000;
+const DEFAULT_MAX_STEP_TIMEOUT_MS = 2 * 60 * 60 * 1000;
+
+export function resolveEnvTimeoutMs(envName: string, fallbackMs: number): number {
+  const raw = process.env[envName];
+  if (!raw) {
+    return fallbackMs;
+  }
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 1000) {
+    return fallbackMs;
+  }
+  return Math.floor(parsed);
+}
+
+export function resolveNoxxRoot(): string {
+  const envRoot = process.env.NOXX_ROOT?.trim();
+  if (envRoot) {
+    return path.resolve(envRoot);
+  }
+  const currentDir = path.dirname(fileURLToPath(import.meta.url));
+  const candidateRoot = path.resolve(currentDir, "..", "..");
+  if (
+    existsSync(path.join(candidateRoot, "pyproject.toml")) ||
+    existsSync(path.join(candidateRoot, "src", "noxx"))
+  ) {
+    return candidateRoot;
+  }
+  return process.cwd();
+}
+
+export function resolvePythonBin(noxxRoot: string): string {
+  const envPython = process.env.NOXX_PYTHON?.trim();
+  if (envPython) {
+    return envPython;
+  }
+  const venvPython = path.join(noxxRoot, ".venv", "bin", "python");
+  if (existsSync(venvPython)) {
+    return venvPython;
+  }
+  return "python3";
+}
+
+function isPlainJsonObject(value: unknown): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Parse a structured JSON object from stage stdout without trusting stray leading noise.
+ * Rejects empty output or non-object results instead of coercing `{}`.
+ */
+export function parseStageJsonOutput(
+  stage: string,
+  stdout: string,
+  stderr: string,
+): JsonObject {
+  const trimmed = stdout.trim();
+  if (!trimmed) {
+    throw new Error(
+      `Stage ${stage} produced empty stdout${stderr.trim() ? ` (stderr=${stderr.trim().slice(0, 400)})` : ""}.`,
+    );
+  }
+
+  try {
+    const whole: unknown = JSON.parse(trimmed);
+    if (isPlainJsonObject(whole)) {
+      return whole;
+    }
+  } catch {
+    // Fall back to checking the trailing JSON line if diagnostic text preceded it.
+  }
+
+  const lines = trimmed.split(/\r?\n/);
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const line = lines[i]?.trim() ?? "";
+    if (!line.startsWith("{") || !line.endsWith("}")) {
+      continue;
+    }
+    try {
+      const parsed: unknown = JSON.parse(line);
+      if (isPlainJsonObject(parsed)) {
+        return parsed;
+      }
+    } catch {
+      // Keep searching backwards.
+    }
+  }
+
+  throw new Error(
+    `Stage ${stage} did not emit a valid JSON object (stdout=${trimmed.slice(0, 400)}, stderr=${stderr.trim().slice(0, 400)})`,
+  );
+}
+
+function resolvePayloadTimeoutMs(
+  payload: JsonObject,
+  fallbackMs: number,
+): number {
+  const raw = payload.timeoutMs;
+  if (typeof raw === "number" && Number.isFinite(raw) && raw >= 1000) {
+    return Math.floor(raw);
+  }
+  return fallbackMs;
+}
+
+const SHORT_STAGE_TIMEOUT_MS = resolveEnvTimeoutMs(
+  "NOXX_STAGE_TIMEOUT_MS",
+  DEFAULT_STAGE_TIMEOUT_MS,
+);
+const REPAIR_STAGE_TIMEOUT_MS = resolveEnvTimeoutMs(
+  "NOXX_REPAIR_STAGE_TIMEOUT_MS",
+  DEFAULT_REPAIR_TIMEOUT_MS,
+);
+const WORKFLOW_STEP_TIMEOUT_CEILING_MS = Math.max(
+  SHORT_STAGE_TIMEOUT_MS,
+  REPAIR_STAGE_TIMEOUT_MS,
+  resolveEnvTimeoutMs("NOXX_MAX_STAGE_TIMEOUT_MS", DEFAULT_MAX_STEP_TIMEOUT_MS),
+);
+
+async function runPythonStage(
+  stage: "triage" | "reproduce" | "repair" | "verify",
+  payload: JsonObject,
+  defaultTimeoutMs: number,
+  signal?: AbortSignal,
+): Promise<JsonObject> {
+  const cwd = resolveNoxxRoot();
+  const pythonBin = resolvePythonBin(cwd);
+  const timeoutMs = resolvePayloadTimeoutMs(payload, defaultTimeoutMs);
+
+  return new Promise((resolve, reject) => {
+    const childEnv: NodeJS.ProcessEnv = { ...process.env };
+    if (!childEnv.PYTHONPATH) {
+      const srcDir = path.join(cwd, "src");
+      if (existsSync(srcDir)) {
+        childEnv.PYTHONPATH = srcDir;
+      }
+    }
+
+    const child = spawn(pythonBin, ["-m", "noxx.stage_cli", "--stage", stage], {
+      cwd,
+      env: childEnv,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+
+    const cleanup = (): void => {
+      clearTimeout(timer);
+      if (signal) {
+        signal.removeEventListener("abort", onAbort);
+      }
+    };
+
+    const failAndTerminate = (err: Error): void => {
+      if (!settled) {
+        settled = true;
+        cleanup();
+        child.kill("SIGTERM");
+        reject(err);
+      }
+    };
+
+    const onAbort = (): void => {
+      failAndTerminate(new Error(`Stage ${stage} aborted by Omega runtime`));
+    };
+
+    if (signal) {
+      if (signal.aborted) {
+        onAbort();
+        return;
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+
+    const timer = setTimeout(() => {
+      failAndTerminate(new Error(`Stage ${stage} timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+
+    child.stdout.on("data", (chunk: Buffer) => {
+      stdout += chunk.toString("utf8");
+    });
+    child.stderr.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString("utf8");
+    });
+    child.on("error", (err: Error) => {
+      if (!settled) {
+        settled = true;
+        cleanup();
+        reject(err);
+      }
+    });
+    child.on("close", (code: number | null) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      cleanup();
+      if (code !== 0) {
+        reject(
+          new Error(
+            `Stage ${stage} exited with code ${code}: ${stderr.trim() || stdout.trim()}`,
+          ),
+        );
+        return;
+      }
+      try {
+        resolve(parseStageJsonOutput(stage, stdout, stderr));
+      } catch (parseErr) {
+        reject(parseErr instanceof Error ? parseErr : new Error(String(parseErr)));
+      }
+    });
+
+    child.stdin.write(JSON.stringify(payload));
+    child.stdin.end();
+  });
+}
+
+const STAGE_INPUT_SCHEMA = jsonObjectSchema(
+  {
+    issueNumber: "integer",
+    configPath: "string",
+    runId: "string",
+    timeoutMs: {
+      anyOf: [{ type: "integer", minimum: 1000 }, { type: "null" }],
+    },
+  },
+  { required: ["issueNumber", "configPath", "runId"] },
+);
+
+const triageTool = tool({
+  name: "noxx_triage",
+  description: "Role 1: Triage a GitHub issue for actionability and hints.",
+  inputSchema: STAGE_INPUT_SCHEMA,
+  execute: async (input, context) =>
+    runPythonStage("triage", input, SHORT_STAGE_TIMEOUT_MS, context?.signal),
+});
+
+const reproduceTool = tool({
+  name: "noxx_reproduce",
+  description: "Role 2: Investigate and create a hash-locked baseline reproducer.",
+  inputSchema: STAGE_INPUT_SCHEMA,
+  execute: async (input, context) =>
+    runPythonStage("reproduce", input, SHORT_STAGE_TIMEOUT_MS, context?.signal),
+});
+
+const repairTool = tool({
+  name: "noxx_repair",
+  description: "Role 3: Run Tirion repair attempts within strict retry limits.",
+  inputSchema: STAGE_INPUT_SCHEMA,
+  execute: async (input, context) =>
+    runPythonStage("repair", input, REPAIR_STAGE_TIMEOUT_MS, context?.signal),
+});
+
+const verifyTool = tool({
+  name: "noxx_verify",
+  description: "Role 4: Verify hashes, baseline-fail/post-pass, tests, and SonarQube gate.",
+  inputSchema: STAGE_INPUT_SCHEMA,
+  execute: async (input, context) =>
+    runPythonStage("verify", input, SHORT_STAGE_TIMEOUT_MS, context?.signal),
+});
+
+export const issuePipelineWorkflow = defineWorkflow({
+  name: "noxx-issue-pipeline",
+  steps: [
+    inputStep("input"),
+    toolStep("triage", triageTool, {
+      arguments: {
+        issueNumber: "{{input.issueNumber}}",
+        configPath: "{{input.configPath}}",
+        runId: "{{input.runId}}",
+        timeoutMs: "{{input.stageTimeoutMs}}",
+      },
+      retry: { maxAttempts: 2, backoffMs: 1000, backoffFactor: 2 },
+      config: { timeout: WORKFLOW_STEP_TIMEOUT_CEILING_MS },
+    }),
+    toolStep("reproduce", reproduceTool, {
+      arguments: {
+        issueNumber: "{{input.issueNumber}}",
+        configPath: "{{input.configPath}}",
+        runId: "{{input.runId}}",
+        timeoutMs: "{{input.stageTimeoutMs}}",
+      },
+      retry: { maxAttempts: 2, backoffMs: 1000, backoffFactor: 2 },
+      config: { timeout: WORKFLOW_STEP_TIMEOUT_CEILING_MS },
+    }),
+    toolStep("repair", repairTool, {
+      arguments: {
+        issueNumber: "{{input.issueNumber}}",
+        configPath: "{{input.configPath}}",
+        runId: "{{input.runId}}",
+        timeoutMs: "{{input.repairTimeoutMs}}",
+      },
+      retry: { maxAttempts: 1, backoffMs: 1000, backoffFactor: 1 },
+      config: { timeout: WORKFLOW_STEP_TIMEOUT_CEILING_MS },
+    }),
+    toolStep("verify", verifyTool, {
+      arguments: {
+        issueNumber: "{{input.issueNumber}}",
+        configPath: "{{input.configPath}}",
+        runId: "{{input.runId}}",
+        timeoutMs: "{{input.stageTimeoutMs}}",
+      },
+      retry: { maxAttempts: 1, backoffMs: 1000, backoffFactor: 1 },
+      config: { timeout: WORKFLOW_STEP_TIMEOUT_CEILING_MS },
+    }),
+    outputStep("final", {
+      input: {
+        triage: "{{nodes.triage.content}}",
+        reproduce: "{{nodes.reproduce.content}}",
+        repair: "{{nodes.repair.content}}",
+        verify: "{{nodes.verify.content}}",
+      } satisfies Record<string, JsonValue>,
+    }),
+  ],
+  edges: [
+    workflowEdge("input", "triage"),
+    workflowEdge("triage", "reproduce", {
+      kind: "branch",
+      condition: { path: "output.content.actionable", equals: true },
+    }),
+    workflowEdge("triage", "final", { kind: "fallback" }),
+    workflowEdge("reproduce", "repair", {
+      kind: "branch",
+      condition: { path: "output.content.baseline_failed", equals: true },
+    }),
+    workflowEdge("reproduce", "final", { kind: "fallback" }),
+    workflowEdge("repair", "verify"),
+    workflowEdge("verify", "final"),
+  ],
+});
+
+/**
+ * Omega Studio runtime application required by `@future-agi/omega` to bind a
+ * runnable workflow fixture without duplicating the workflow's tool definitions.
+ */
+export const app = createOmega();
