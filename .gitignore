@@ -1,0 +1,33 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+dist/
+build/
+.noxx_runtime/
+.env
+noxx.toml
+omega/node_modules/
+omega/.omega/
+omega/dist/
+
+
+# Secrets
+.env.*
+!.env.example
+
+# Runtime artifacts
+runtime/
+*.db
+*.sqlite3
+
+# macOS
+.DS_Store
+
+# Additional generated files
+.coverage
+htmlcov/
+
+# Local engineering audit reports
+PHASE_*.md
