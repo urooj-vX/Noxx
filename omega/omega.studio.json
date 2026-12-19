@@ -1,0 +1,12 @@
+{
+  "name": "noxx-omega-orchestrator",
+  "entries": [
+    {
+      "id": "noxx-issue-pipeline",
+      "kind": "workflow",
+      "label": "Noxx Issue Pipeline",
+      "module": "./src/workflow.ts",
+      "export": "issuePipelineWorkflow"
+    }
+  ]
+}
