@@ -67,6 +67,18 @@ def render_morning_report(
         if cp.reproducer:
             sha_short = str(cp.reproducer.get("sha256", ""))[:12]
             lines.append(f"- Reproducer hash: `{sha_short}` (`{cp.reproducer.get('path', '')}`)")
+        if cp.repair_attempts:
+            for att in cp.repair_attempts:
+                if "repair_outcome" in att or "patch_applied" in att:
+                    excerpt = str(att.get("tirion_excerpt", "")).strip()
+                    suffix = f", excerpt=`{excerpt[:180]}`" if excerpt else ""
+                    lines.append(
+                        f"- Repair attempt {att.get('attempt', '?')}: "
+                        f"repair_outcome=`{att.get('repair_outcome') or att.get('tirion_outcome', '-')}`, "
+                        f"patch_applied=`{att.get('patch_applied', False)}`, "
+                        f"cli_outcome=`{att.get('cli_outcome') or '-'}`"
+                        f"{suffix}"
+                    )
         if cp.verification and cp.verification.get("failure_reasons"):
             for reason in cp.verification["failure_reasons"]:
                 lines.append(f"- Failure: {reason}")
