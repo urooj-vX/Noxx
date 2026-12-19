@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
+import shlex
 import shutil
 import subprocess
 from pathlib import Path, PurePosixPath
+from urllib.parse import urlsplit
 
 IGNORED_DIR_NAMES = frozenset(
     {
@@ -84,6 +87,142 @@ def _sanitize_git_meta_dir(git_dir: Path) -> None:
     config_file.write_text(_SAFE_GIT_CONFIG, encoding="utf-8")
 
 
+_SCP_GITHUB_RE = re.compile(r"^(?:(?P<user>[^@/\s]+)@)?(?P<host>[^:/\s]+):(?P<path>.+)$")
+_REPO_SLUG_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+
+
+def _validate_ssh_key_path(ssh_key_path: Path | None) -> Path:
+    """Verify the dedicated host SSH deploy key exists and is readable."""
+    if ssh_key_path is None:
+        raise RuntimeError(
+            "Refusing SSH git operation without an explicit dedicated [github].ssh_key_path."
+        )
+    resolved = Path(os.path.realpath(ssh_key_path.expanduser()))
+    if not resolved.is_file() or not os.access(resolved, os.R_OK):
+        raise RuntimeError(f"Configured SSH deploy key is missing or unreadable: {resolved}")
+    return resolved
+
+
+def _build_ssh_command(ssh_key_path: Path) -> str:
+    """Construct a non-interactive SSH command pinned strictly to `ssh_key_path`."""
+    resolved = _validate_ssh_key_path(ssh_key_path)
+    return f"ssh -i {shlex.quote(str(resolved))} -o IdentitiesOnly=yes -o BatchMode=yes"
+
+
+def _is_ssh_remote(url: str) -> bool:
+    candidate = url.strip()
+    if candidate.startswith("ssh://"):
+        return True
+    return "://" not in candidate and bool(_SCP_GITHUB_RE.match(candidate))
+
+
+def normalize_github_repo_slug(remote_url: str) -> str:
+    """Normalize a GitHub SSH or HTTPS remote URL into its canonical `owner/repo` slug."""
+    raw = remote_url.strip()
+    if not raw:
+        raise RuntimeError("Empty Git remote URL cannot be validated.")
+
+    if "://" not in raw:
+        match = _SCP_GITHUB_RE.match(raw)
+        if match is None:
+            raise RuntimeError(f"Unsupported or non-GitHub remote destination: {raw}")
+        user = match.group("user") or ""
+        host = match.group("host").lower()
+        path_part = match.group("path")
+        if user and user != "git":
+            raise RuntimeError(f"Unexpected SSH user in remote URL: {raw}")
+    else:
+        parsed = urlsplit(raw)
+        scheme = parsed.scheme.lower()
+        if scheme not in {"ssh", "https"}:
+            raise RuntimeError(f"Unsupported Git remote scheme ({scheme}) in URL: {raw}")
+        if parsed.query or parsed.fragment:
+            raise RuntimeError(f"Unexpected query/fragment in Git remote URL: {raw}")
+        if parsed.password:
+            raise RuntimeError("Refusing Git remote URL containing embedded credentials.")
+        if scheme == "https" and parsed.username:
+            raise RuntimeError("Refusing HTTPS Git remote URL containing embedded userinfo.")
+        if scheme == "ssh" and parsed.username and parsed.username != "git":
+            raise RuntimeError(f"Unexpected SSH user in remote URL: {raw}")
+        host = (parsed.hostname or "").lower()
+        path_part = parsed.path
+
+    if host != "github.com":
+        raise RuntimeError(f"Remote host {host!r} does not match 'github.com' in {raw}")
+
+    slug = path_part.strip("/")
+    if slug.endswith(".git"):
+        slug = slug[:-4]
+    slug = slug.rstrip("/")
+    parts = slug.split("/")
+    if len(parts) != 2 or not _REPO_SLUG_RE.match(slug) or any(p in {".", ".."} for p in parts):
+        raise RuntimeError(f"Remote path {path_part!r} is not a valid GitHub owner/repo slug.")
+    return slug
+
+
+def validate_push_remote(push_target: str, expected_fork_repo: str) -> str:
+    """Reject push destinations that do not match the configured `[github].fork_repo`."""
+    expected = expected_fork_repo.strip().strip("/")
+    if expected.endswith(".git"):
+        expected = expected[:-4]
+    if not _REPO_SLUG_RE.match(expected):
+        raise RuntimeError(
+            f"Configured [github].fork_repo ({expected_fork_repo!r}) is missing or invalid."
+        )
+    actual = normalize_github_repo_slug(push_target)
+    if actual.lower() != expected.lower():
+        raise RuntimeError(
+            f"Refusing push: remote destination {actual!r} ({push_target}) "
+            f"does not match configured fork_repo {expected!r}."
+        )
+    return actual
+
+
+def _require_isolated_worktree(
+    worktree_dir: Path,
+    target_repo_dir: Path | None = None,
+) -> tuple[Path, Path]:
+    """Fail closed unless `worktree_dir` is a distinct isolated issue worktree."""
+    resolved_wt = Path(os.path.realpath(worktree_dir))
+    if not resolved_wt.is_dir():
+        raise RuntimeError(f"Isolated worktree directory does not exist: {resolved_wt}")
+
+    resolved_target: Path | None = None
+    if target_repo_dir is not None:
+        resolved_target = Path(os.path.realpath(target_repo_dir))
+        if (
+            resolved_wt == resolved_target
+            or resolved_wt.is_relative_to(resolved_target)
+            or resolved_target.is_relative_to(resolved_wt)
+        ):
+            raise RuntimeError(
+                f"Refusing publication: worktree_dir ({resolved_wt}) overlaps target_repo_dir ({resolved_target})."
+            )
+
+    if resolved_wt.parent.name != "worktrees":
+        raise RuntimeError(
+            f"Refusing publication: worktree_dir ({resolved_wt}) is not inside an isolated 'worktrees' directory."
+        )
+
+    ext_meta = _external_git_meta_dir(resolved_wt)
+    if ext_meta is None:
+        raise RuntimeError(
+            f"Refusing publication: worktree_dir ({resolved_wt}) lacks external isolated git metadata."
+        )
+
+    resolved_ext_meta = Path(os.path.realpath(ext_meta))
+    if resolved_target is not None and (
+        resolved_ext_meta == resolved_target
+        or resolved_ext_meta.is_relative_to(resolved_target)
+        or Path(os.path.realpath(resolved_wt / ".git"))
+        == Path(os.path.realpath(resolved_target / ".git"))
+    ):
+        raise RuntimeError(
+            "Refusing publication: worktree metadata resolves inside target_repo_dir."
+        )
+    return resolved_wt, resolved_ext_meta
+
+
 def _run_git(
     args: list[str],
     *,
@@ -92,6 +231,7 @@ def _run_git(
     git_dir: Path | None = None,
     work_tree: Path | None = None,
     allow_ssh: bool = False,
+    ssh_key_path: Path | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Run git with neutralized config, hooks, fsmonitor, diff, filters, and credential helpers."""
     cmd = [
@@ -117,6 +257,8 @@ def _run_git(
     ]
     if not allow_ssh:
         cmd.extend(["-c", "core.sshCommand=/usr/bin/false"])
+    elif ssh_key_path is not None:
+        cmd.extend(["-c", f"core.sshCommand={_build_ssh_command(ssh_key_path)}"])
     if git_dir is not None:
         cmd.extend(["--git-dir", str(git_dir)])
     if work_tree is not None:
@@ -138,15 +280,17 @@ def _resolve_workspace_git(
     *,
     sanitize: bool = False,
 ) -> tuple[Path | None, Path | None]:
-    """Locate isolated external git_dir (preferred); sanitize only when explicitly requested."""
-    resolved = worktree_dir.resolve()
+    """Locate isolated external git_dir (preferred); sanitize only external metadata when requested."""
+    resolved = Path(os.path.realpath(worktree_dir))
     ext_meta = _external_git_meta_dir(resolved)
     if ext_meta is not None:
         if sanitize:
             _sanitize_git_meta_dir(ext_meta)
         return ext_meta, resolved
-    if sanitize and (resolved / ".git").is_dir():
-        _sanitize_git_meta_dir(resolved / ".git")
+    if sanitize:
+        raise RuntimeError(
+            f"Refusing to sanitize non-isolated git metadata at {resolved}."
+        )
     return None, None
 
 
@@ -312,6 +456,67 @@ def diff_summary(worktree_dir: Path) -> str:
     return proc.stdout.strip()
 
 
+def committed_diff_summary(worktree_dir: Path, *, commit: str = "HEAD") -> str:
+    """Return `git show --stat` for `commit` without invoking external diff or textconv drivers."""
+    git_dir, wt = _resolve_workspace_git(worktree_dir)
+    proc = _run_git(
+        ["show", "--stat", "--no-ext-diff", "--no-textconv", "--format=", commit],
+        cwd=worktree_dir,
+        git_dir=git_dir,
+        work_tree=wt,
+    )
+    return proc.stdout.strip()
+
+
+def _resolve_push_target(
+    target_repo_dir: Path | None,
+    remote: str,
+    expected_fork_repo: str | None,
+) -> str:
+    """Read remote URL from `target_repo_dir` read-only and validate against `expected_fork_repo`."""
+    push_target = ""
+    if target_repo_dir is not None and (target_repo_dir / ".git").exists():
+        url_proc = _run_git(
+            ["remote", "get-url", remote],
+            cwd=Path(os.path.realpath(target_repo_dir)),
+            check=False,
+        )
+        if url_proc.returncode == 0 and url_proc.stdout.strip():
+            push_target = url_proc.stdout.strip()
+    if not push_target:
+        if expected_fork_repo is not None:
+            raise RuntimeError(
+                f"Target repository has no configured {remote!r} remote URL for {expected_fork_repo!r}."
+            )
+        push_target = remote
+    if expected_fork_repo is not None:
+        validate_push_remote(push_target, expected_fork_repo)
+    return push_target
+
+
+def verify_ssh_push_auth(
+    target_repo_dir: Path,
+    *,
+    ssh_key_path: Path | None,
+    remote: str = "origin",
+    expected_fork_repo: str | None = None,
+) -> str:
+    """Verify remote destination and non-mutating SSH deploy-key authentication via `ls-remote`."""
+    resolved_target = Path(os.path.realpath(target_repo_dir))
+    push_target = _resolve_push_target(resolved_target, remote, expected_fork_repo)
+    if _is_ssh_remote(push_target):
+        validated_key = _validate_ssh_key_path(ssh_key_path)
+        _run_git(
+            ["ls-remote", push_target, "HEAD"],
+            cwd=resolved_target,
+            allow_ssh=True,
+            ssh_key_path=validated_key,
+        )
+    elif ssh_key_path is not None:
+        _validate_ssh_key_path(ssh_key_path)
+    return push_target
+
+
 def commit_and_push_branch(
     worktree_dir: Path,
     *,
@@ -319,56 +524,55 @@ def commit_and_push_branch(
     commit_message: str,
     target_repo_dir: Path | None = None,
     remote: str = "origin",
+    expected_fork_repo: str | None = None,
+    ssh_key_path: Path | None = None,
 ) -> str:
     """Stage allowed changes safely, commit, and push using externalized/neutralized git config."""
-    git_dir, wt = _resolve_workspace_git(worktree_dir, sanitize=True)
-    tracked, untracked = _list_stageable_files(worktree_dir)
+    resolved_wt, _ = _require_isolated_worktree(worktree_dir, target_repo_dir)
+    push_target = _resolve_push_target(target_repo_dir, remote, expected_fork_repo)
+    effective_ssh_key: Path | None = None
+    if _is_ssh_remote(push_target):
+        effective_ssh_key = _validate_ssh_key_path(ssh_key_path)
+
+    git_dir, wt = _resolve_workspace_git(resolved_wt, sanitize=True)
+    tracked, untracked = _list_stageable_files(resolved_wt)
     if tracked:
         _run_git(
             ["add", "-u", "--", *tracked],
-            cwd=worktree_dir,
+            cwd=resolved_wt,
             git_dir=git_dir,
             work_tree=wt,
         )
     if untracked:
         _run_git(
             ["add", "--", *untracked],
-            cwd=worktree_dir,
+            cwd=resolved_wt,
             git_dir=git_dir,
             work_tree=wt,
         )
 
     staged = _run_git(
         ["diff", "--cached", "--no-ext-diff", "--no-textconv", "--name-only"],
-        cwd=worktree_dir,
+        cwd=resolved_wt,
         git_dir=git_dir,
         work_tree=wt,
     ).stdout.strip()
     if staged:
         _run_git(
             ["commit", "-m", commit_message],
-            cwd=worktree_dir,
+            cwd=resolved_wt,
             git_dir=git_dir,
             work_tree=wt,
         )
 
-    commit_sha = head_commit(worktree_dir)
-
-    push_target = remote
-    if target_repo_dir is not None and (target_repo_dir / ".git").exists():
-        url_proc = _run_git(
-            ["remote", "get-url", remote],
-            cwd=target_repo_dir.resolve(),
-            check=False,
-        )
-        if url_proc.returncode == 0 and url_proc.stdout.strip():
-            push_target = url_proc.stdout.strip()
+    commit_sha = head_commit(resolved_wt)
 
     _run_git(
         ["push", push_target, f"HEAD:refs/heads/{branch_name}"],
-        cwd=worktree_dir,
+        cwd=resolved_wt,
         git_dir=git_dir,
         work_tree=wt,
         allow_ssh=True,
+        ssh_key_path=effective_ssh_key,
     )
     return commit_sha
