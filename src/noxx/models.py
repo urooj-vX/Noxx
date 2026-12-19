@@ -98,10 +98,21 @@ class RepairAttemptRecord:
     tirion_exit_code: int
     tirion_outcome: str
     tirion_session_id: str = ""
+    cli_outcome: str = ""
+    repair_outcome: str = ""
     patch_applied: bool = False
     reproducer_passed: bool = False
     existing_tests_passed: bool = False
     sonar_passed: bool = False
+    sonar_status: str = ""
+    sonar_analysis_id: str = ""
+    sonar_ce_task_id: str = ""
+    sonar_project_key: str = ""
+    sonar_server_url: str = ""
+    baseline_commit: str = ""
+    diff_fingerprint: str = ""
+    reproducer_sha256: str = ""
+    tirion_excerpt: str = ""
     feedback: str = ""
     timestamp: str = field(default_factory=utc_now_iso)
 
@@ -115,6 +126,15 @@ class SonarResult:
     status: str
     details: str = ""
     conditions: list[dict[str, Any]] = field(default_factory=list)
+    sonar_status: str = ""
+    analysis_id: str = ""
+    ce_task_id: str = ""
+    project_key: str = ""
+    server_url: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.sonar_status:
+            self.sonar_status = self.status
 
 
 @dataclass
@@ -129,6 +149,10 @@ class VerificationResult:
     verified: bool
     failure_reasons: list[str] = field(default_factory=list)
     sonar_details: str = ""
+    sonar_status: str = ""
+    sonar_analysis_id: str = ""
+    sonar_ce_task_id: str = ""
+    diff_fingerprint: str = ""
 
 
 @dataclass
