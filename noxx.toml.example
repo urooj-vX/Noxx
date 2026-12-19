@@ -8,6 +8,8 @@ issue_repo = "your-org/target-repo-fork"
 base_branch = "main"
 issue_label = "bug"
 max_issues = 5
+# Optional dedicated SSH deploy key for host-side git push (never accessible inside sandbox)
+ssh_key_path = ""
 
 [paths]
 # Separate local clone of the target fork (kept outside Noxx's source tree)

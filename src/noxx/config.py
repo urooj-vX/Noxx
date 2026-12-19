@@ -14,6 +14,7 @@ class GitHubConfig:
     base_branch: str = "main"
     issue_label: str = "bug"
     max_issues: int = 5
+    ssh_key_path: Path | None = None
 
 
 @dataclass
@@ -126,8 +127,11 @@ def load_config(path: Path) -> NoxxConfig:
     sonar_raw = raw.get("sonarqube", {})
 
     def _resolve_path(value: str | Path) -> Path:
-        candidate = Path(value)
+        candidate = Path(value).expanduser()
         return candidate if candidate.is_absolute() else (base_dir / candidate).resolve()
+
+    raw_ssh_key = str(gh_raw.get("ssh_key_path", "") or "").strip()
+    ssh_key_path = _resolve_path(raw_ssh_key).resolve() if raw_ssh_key else None
 
     tirion_cfg = TirionConfig(
         binary=tirion_raw.get("binary", "tirion"),
@@ -176,6 +180,7 @@ def load_config(path: Path) -> NoxxConfig:
             base_branch=gh_raw.get("base_branch", "main"),
             issue_label=gh_raw.get("issue_label", "bug"),
             max_issues=int(gh_raw.get("max_issues", 5)),
+            ssh_key_path=ssh_key_path,
         ),
         paths=PathsConfig(
             target_repo_dir=_resolve_path(paths_raw.get("target_repo_dir", "../target-repo-fork")),
