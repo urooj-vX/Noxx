@@ -8,9 +8,27 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from noxx.config import TirionConfig, load_config
+from noxx.config import (
+    GitHubConfig,
+    NoxxConfig,
+    PathsConfig,
+    SandboxConfig,
+    SonarQubeConfig,
+    TirionConfig,
+    VerificationConfig,
+    load_config,
+)
+from noxx.logging_utils import RunLogger
+from noxx.models import GitHubIssue, ReproducerArtifact, SonarResult, TriageResult
+from noxx.reproducer_guard import ReproducerGuard
+from noxx.roles.repair import RepairRole
 from noxx.sandbox import SandboxIsolationError, SandboxRunner
-from noxx.tirion_runner import TirionCliRunner
+from noxx.tirion_runner import (
+    TirionCliRunner,
+    TirionRunResult,
+    build_redacted_excerpt,
+    redact_sensitive_text,
+)
 
 
 class TirionRunnerTests(unittest.TestCase):
@@ -275,6 +293,167 @@ class TirionRunnerTests(unittest.TestCase):
             self.assertEqual(live_cfg.tirion.max_repair_attempts, 1)
             self.assertEqual(live_cfg.verification.existing_test_command[1:4], ["-m", "unittest", "discover"])
             self.assertIn("unittest", " ".join(live_cfg.verification.reproducer_command))
+
+    def test_redacts_secrets_from_tirion_excerpts_and_distinguishes_cli_completion(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sb = SandboxRunner(root / "sb", require_os_sandbox=False)
+            bare_ok = root / "bare-ok.py"
+            bare_ok.write_text(f"#!{sys.executable}\nprint('finished')\n", encoding="utf-8")
+            bare_ok.chmod(0o755)
+            res = TirionCliRunner(TirionConfig(binary=str(bare_ok)), sandbox=sb).run_repair(
+                worktree_dir=root,
+                prompt="hello",
+                attempt=1,
+            )
+            self.assertEqual(res.exit_code, 0)
+            self.assertEqual(res.outcome, "cli_completed")
+
+        saved_gh = os.environ.get("GH_TOKEN")
+        try:
+            os.environ["GH_TOKEN"] = "super_secret_runtime_token_value"
+            raw = (
+                "Edit blocked; Bearer eyJhbGciOi.secret123; "
+                "ghp_1234567890abcdef token=abc123xyz99 "
+                "runtime=super_secret_runtime_token_value"
+            )
+            redacted = redact_sensitive_text(raw)
+            self.assertNotIn("eyJhbGciOi", redacted)
+            self.assertNotIn("ghp_1234567890abcdef", redacted)
+            self.assertNotIn("abc123xyz99", redacted)
+            self.assertNotIn("super_secret_runtime_token_value", redacted)
+            self.assertIn("Edit blocked", redacted)
+            excerpt = build_redacted_excerpt("  line1\n\n  " + raw, max_chars=50)
+            self.assertLessEqual(len(excerpt), 50)
+            self.assertTrue(excerpt.endswith("..."))
+        finally:
+            if saved_gh is None:
+                os.environ.pop("GH_TOKEN", None)
+            else:
+                os.environ["GH_TOKEN"] = saved_gh
+
+    def test_repair_role_does_not_mark_zero_exit_noop_as_success_and_logs_excerpt(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            wt = root / "wt"
+            wt.mkdir()
+            (wt / "calc.py").write_text("VALUE = 1\n", encoding="utf-8")
+            subprocess.run(["git", "init", "-b", "main"], cwd=wt, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=wt, check=True)
+            subprocess.run(["git", "config", "user.name", "T"], cwd=wt, check=True)
+            subprocess.run(["git", "add", "."], cwd=wt, check=True)
+            subprocess.run(["git", "commit", "-m", "base"], cwd=wt, check=True, capture_output=True)
+
+            repro_dir = root / "repro"
+            guard = ReproducerGuard(repro_dir)
+            repro_path, sha = guard.write_and_lock(1, "assert False\n", worktree_dir=wt)
+            repro = ReproducerArtifact(
+                path=str(repro_path),
+                sha256=sha,
+                baseline_commit="deadbeef",
+                baseline_failed=True,
+                baseline_output="AssertionError",
+            )
+            issue = GitHubIssue(number=1, title="Bug", body="Details")
+            triage = TriageResult(actionable=True, summary="bug", reason="ok")
+
+            class _NoopZeroExitAgent:
+                def run_repair(self, *, worktree_dir: Path, prompt: str, attempt: int) -> TirionRunResult:  # noqa: ARG002
+                    return TirionRunResult(
+                        exit_code=0,
+                        outcome="success",
+                        final_text="Blocked by lease; Bearer secret_tok_987654. No files changed.",
+                        session_id="sess_noop",
+                    )
+
+            class _PassingSonar:
+                def check_quality_gate(self, *, worktree_dir: Path, branch_name: str) -> SonarResult:  # noqa: ARG002
+                    return SonarResult(executed=True, passed=True, status="OK")
+
+            sb = SandboxRunner(root / "sb", require_os_sandbox=False)
+            cfg = NoxxConfig(
+                github=GitHubConfig(fork_repo="o/f", issue_repo="o/f"),
+                paths=PathsConfig(target_repo_dir=wt, runtime_dir=root / "rt"),
+                tirion=TirionConfig(max_repair_attempts=1),
+                sandbox=SandboxConfig(require_os_sandbox=False),
+                verification=VerificationConfig(
+                    existing_test_command=[sys.executable, "-c", "import sys; sys.exit(1)"],
+                    reproducer_command=[sys.executable, "-c", "import sys; sys.exit(1)"],
+                ),
+                sonarqube=SonarQubeConfig(enabled=True, project_key="k"),
+            )
+            logger = RunLogger(root / "logs", "noop-test")
+            role = RepairRole(
+                config=cfg,
+                tirion=_NoopZeroExitAgent(),
+                guard=guard,
+                sandbox=sb,
+                sonar=_PassingSonar(),
+                logger=logger,
+            )
+            attempts = role.run(issue, triage, repro, worktree_dir=wt, branch_name="noxx/issue-1")
+            self.assertEqual(len(attempts), 1)
+            rec = attempts[0]
+            self.assertEqual(rec.tirion_exit_code, 0)
+            self.assertEqual(rec.cli_outcome, "success")
+            self.assertEqual(rec.repair_outcome, "no_patch_applied")
+            self.assertEqual(rec.tirion_outcome, "no_patch_applied")
+            self.assertFalse(rec.patch_applied)
+            self.assertNotIn("secret_tok_987654", rec.tirion_excerpt)
+            self.assertIn("Blocked by lease", rec.tirion_excerpt)
+            self.assertIn("patch_applied=False", rec.feedback)
+            self.assertIn("Tirion response excerpt:", rec.feedback)
+
+            logged_lines = logger.run_log_path.read_text(encoding="utf-8").splitlines()
+            finished_details = [
+                d for d in ( __import__("json").loads(ln) for ln in logged_lines )
+                if d.get("event") == "tirion_repair_finished"
+            ][0]["details"]
+            self.assertFalse(finished_details["patch_applied"])
+            self.assertEqual(finished_details["cli_outcome"], "success")
+            self.assertEqual(finished_details["repair_outcome"], "no_patch_applied")
+            self.assertNotIn("secret_tok_987654", finished_details["tirion_excerpt"])
+
+            # Verify both patched outcome classifications too
+            class _PatchingAgent:
+                def run_repair(self, *, worktree_dir: Path, prompt: str, attempt: int) -> TirionRunResult:  # noqa: ARG002
+                    (worktree_dir / "calc.py").write_text("VALUE = 2\n", encoding="utf-8")
+                    return TirionRunResult(exit_code=0, outcome="success", final_text="fixed", session_id="sess_ok")
+
+            role_fail_ver = RepairRole(
+                config=cfg,
+                tirion=_PatchingAgent(),
+                guard=guard,
+                sandbox=sb,
+                sonar=_PassingSonar(),
+                logger=logger,
+            )
+            fail_attempts = role_fail_ver.run(issue, triage, repro, worktree_dir=wt, branch_name="noxx/issue-1")
+            self.assertTrue(fail_attempts[0].patch_applied)
+            self.assertEqual(fail_attempts[0].repair_outcome, "patch_failed_verification")
+
+            cfg_pass = NoxxConfig(
+                github=cfg.github,
+                paths=cfg.paths,
+                tirion=cfg.tirion,
+                sandbox=cfg.sandbox,
+                verification=VerificationConfig(
+                    existing_test_command=[sys.executable, "-c", "import sys; sys.exit(0)"],
+                    reproducer_command=[sys.executable, "-c", "import sys; sys.exit(0)"],
+                ),
+                sonarqube=cfg.sonarqube,
+            )
+            role_ok = RepairRole(
+                config=cfg_pass,
+                tirion=_PatchingAgent(),
+                guard=guard,
+                sandbox=sb,
+                sonar=_PassingSonar(),
+                logger=logger,
+            )
+            ok_attempts = role_ok.run(issue, triage, repro, worktree_dir=wt, branch_name="noxx/issue-1")
+            self.assertTrue(ok_attempts[0].patch_applied)
+            self.assertEqual(ok_attempts[0].repair_outcome, "verified_fix")
 
 
 if __name__ == "__main__":
