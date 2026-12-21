@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import json
+import hashlib
 import os
 import re
 import shutil
@@ -11,8 +11,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from noxx.bounded_parsers import BoundedParseError, parse_tirion_result
 from noxx.config import TirionConfig
 from noxx.sandbox import (
+    NetworkPolicy,
     SENSITIVE_ENV_VARS,
     ExecutionProfile,
     SandboxIsolationError,
@@ -32,6 +34,23 @@ TIRION_FORBIDDEN_ENV = frozenset(
         "SSH_AUTH_SOCK",
     }
 )
+
+# U9 (M5): pinned per-run settings and environment.
+PINNED_TIRION_SETTINGS = (
+    "# Written by Noxx for this run only; ambient Tirion settings are never used.\n"
+    "[telemetry]\nenabled = false\n"
+    "[update]\ncheck_enabled = false\nself_update_enabled = false\n"
+    "[feedback]\nuploads_enabled = false\n"
+    "[reports]\nupload_enabled = false\n"
+    "[traces]\nupload_enabled = false\n"
+    "[web_search]\nenabled = false\n"
+    "[permissions.shell_sandbox]\nmode = \"required\"\n"
+)
+TIRION_PINNED_ENV = {
+    "TIRION_TELEMETRY": "0",
+    "DO_NOT_TRACK": "1",
+    "NO_UPDATE_NOTIFIER": "1",
+}
 
 TIRION_ALLOWED_LLM_KEYS = frozenset(
     {
@@ -99,6 +118,10 @@ class TirionRunResult:
     session_id: str = ""
     raw_stdout: str = ""
     raw_stderr: str = ""
+    # Phase 1 U9 (M5): only an `accepted` run may have its output imported. `classification` says why not.
+    accepted: bool = False
+    classification: str = ""
+    config_sha256: str = ""
 
 
 class RepairAgent(Protocol):
@@ -155,14 +178,23 @@ class TirionCliRunner:
         return isolated_home
 
     def _build_tirion_extra_env(self, isolated_home: Path) -> dict[str, str]:
-        extra: dict[str, str] = {}
-        for key, value in os.environ.items():
-            if key in TIRION_FORBIDDEN_ENV or key in ("HOME", "TIRION_HOME", "TIRION_CREDENTIALS_JSON"):
-                continue
-            if key in TIRION_ALLOWED_LLM_KEYS or key.startswith("TIRION_"):
-                extra[key] = value
+        """U9: an explicit allowlist. Host `TIRION_*` variables are never forwarded."""
+        extra: dict[str, str] = {k: os.environ[k] for k in sorted(TIRION_ALLOWED_LLM_KEYS) if k in os.environ}
+        extra.update(TIRION_PINNED_ENV)
         extra["TIRION_HOME"] = str(isolated_home / ".tirion")
         return extra
+
+    def write_pinned_settings(self, isolated_home: Path) -> str:
+        """U9: Noxx writes Tirion's settings itself on every run; returns the file's SHA-256."""
+        path = isolated_home / ".tirion" / "user-settings.toml"
+        if path.is_symlink():
+            path.unlink()
+        ports = ", ".join(str(p) for p in getattr(self.config, "broker_ports", []) or [])
+        text = PINNED_TIRION_SETTINGS + f"# broker loopback ports: [{ports}]\n"
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
     def build_command(self, prompt: str) -> list[str]:
         """Build headless Tirion CLI arguments matching installed CLI `--help`."""
@@ -202,10 +234,24 @@ class TirionCliRunner:
         prompt: str,
         attempt: int,
     ) -> TirionRunResult:
-        """Run Tirion inside OS isolation without host HOME or GitHub/Sonar credentials."""
+        """Run Tirion inside OS isolation without host HOME or GitHub/Sonar credentials.
+
+        U10 (M6): refused on the host, before any process starts, because Tirion resolves its
+        file-mutation lease from the real account home. The supported backend is a VM guest account.
+        """
+        if getattr(self.config, "host_execution", "refuse") != "test-double":
+            return TirionRunResult(
+                exit_code=126,
+                outcome="tirion_unavailable_on_host",
+                final_text="TIRION_UNAVAILABLE_ON_HOST: Tirion is not run on the host (Phase 0D M6); "
+                           "a VM guest backend is required.",
+                accepted=False,
+                classification="TIRION_UNAVAILABLE_ON_HOST",
+            )
         cmd = self.build_command(prompt)
         isolated_home = self._ensure_isolated_tirion_home()
         extra_env = self._build_tirion_extra_env(isolated_home)
+        config_sha = self.write_pinned_settings(isolated_home)
 
         ro_paths: list[Path] = []
         resolved_bin = shutil.which(self.config.binary)
@@ -223,20 +269,20 @@ class TirionCliRunner:
                 extra_rw_paths=[isolated_home],
                 home_override=isolated_home,
                 extra_env=extra_env,
-                allow_network_override=True,
+                allow_network_override=NetworkPolicy(tuple(getattr(self.config, "broker_ports", []) or [])),
                 profile=ExecutionProfile.TIRION,
             )
         except FileNotFoundError as exc:
             return TirionRunResult(
                 exit_code=127,
-                outcome="binary_not_found",
+                outcome="binary_not_found", classification="BINARY_NOT_FOUND",
                 final_text=f"Tirion binary not found ({self.config.binary}): {exc}",
             )
 
         if res.timed_out:
             return TirionRunResult(
                 exit_code=143,
-                outcome="timeout",
+                outcome="timeout", classification="TIMEOUT",
                 final_text=f"Tirion timed out on attempt {attempt}: {res.stderr}",
                 raw_stdout=res.stdout,
                 raw_stderr=res.stderr,
@@ -245,7 +291,7 @@ class TirionCliRunner:
         if res.returncode == 127:
             return TirionRunResult(
                 exit_code=127,
-                outcome="binary_not_found",
+                outcome="binary_not_found", classification="BINARY_NOT_FOUND",
                 final_text=f"Tirion binary not found ({self.config.binary}): {res.stderr}",
                 raw_stdout=res.stdout,
                 raw_stderr=res.stderr,
@@ -258,12 +304,19 @@ class TirionCliRunner:
             or parsed.get("outcome")
             or fallback_outcome
         )
+        # U6: the reported outcome is a short identifier, and success can never be claimed by a
+        # process that exited non-zero.
+        if not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", outcome) or (
+            res.returncode != 0 and outcome in _SUCCESS_OUTCOMES
+        ):
+            outcome = fallback_outcome
         final_text = str(
             parsed.get("final_text")
             or parsed.get("error")
             or res.stdout.strip()
             or res.stderr.strip()
         )
+        classification = classify_tirion_run(res.returncode, parsed, res.stderr)
         return TirionRunResult(
             exit_code=res.returncode,
             outcome=outcome,
@@ -271,25 +324,38 @@ class TirionCliRunner:
             session_id=str(parsed.get("session_id", "")),
             raw_stdout=res.stdout,
             raw_stderr=res.stderr,
+            accepted=classification == "SUCCESS",
+            classification=classification,
+            config_sha256=config_sha,
         )
 
 
+def classify_tirion_run(returncode: int, parsed: dict[str, object], stderr: str) -> str:
+    """U9 (M5 step 5): "SUCCESS" only for a clean, undegraded, error-free, explicitly successful run."""
+    if not parsed:
+        return "RESULT_MISSING"
+    blob = f"{stderr}\n{parsed.get('final_text', '')}".lower()
+    tools = parsed.get("tools") if isinstance(parsed.get("tools"), dict) else {}
+    if parsed.get("sandbox_degraded") is True or "running without os sandbox" in blob:
+        return "SANDBOX_DEGRADED"
+
+    def _count(key: str) -> int:
+        v = tools.get(key, 0)  # type: ignore[union-attr]
+        return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else 1
+
+    if _count("errors") > 0 or _count("denials") > 0:
+        return "TOOL_ERROR"
+    if returncode != 0 or parsed.get("exit_classification") != "success":
+        return "FAILED"
+    return "SUCCESS"
+
+
+_SUCCESS_OUTCOMES = frozenset({"success", "succeeded", "completed", "cli_completed", "ok"})
+
+
 def _parse_result_json(stdout: str) -> dict[str, object]:
-    text = stdout.strip()
-    if not text:
-        return {}
+    """U6: strict bounded result parsing; oversized, malformed or ambiguous output gives {}."""
     try:
-        data = json.loads(text)
-        return data if isinstance(data, dict) else {}
-    except json.JSONDecodeError:
-        for line in reversed(text.splitlines()):
-            line = line.strip()
-            if not line.startswith("{"):
-                continue
-            try:
-                data = json.loads(line)
-                if isinstance(data, dict):
-                    return data
-            except json.JSONDecodeError:
-                continue
+        return parse_tirion_result(stdout)
+    except BoundedParseError:
         return {}
