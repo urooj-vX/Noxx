@@ -1,0 +1,21 @@
+#!/bin/busybox sh
+# Noxx guest PID 1. The root filesystem is this initramfs (guest RAM): nothing persists after power-off.
+/bin/busybox mkdir -p /proc /sys /dev /tmp /work /run /bin /sbin /usr/bin /usr/sbin
+/bin/busybox mount -t proc -o nosuid,nodev,noexec proc /proc
+/bin/busybox mount -t sysfs -o nosuid,nodev,noexec sys /sys
+/bin/busybox mount -t devtmpfs -o nosuid,noexec dev /dev
+/bin/busybox --install -s
+chmod 0755 /   # initramfs root defaults to 1777: no unprivileged writes outside the step dir and /tmp
+# Only these modules exist in the image (no virtio_net, 9p, virtiofs or fuse modules are shipped).
+for m in vsock vmw_vsock_virtio_transport_common vmw_vsock_virtio_transport virtio_blk virtio-rng; do
+    insmod /lib/modules/$m.ko || echo "noxx-init: insmod $m failed"
+done
+echo 1 > /proc/sys/kernel/modules_disabled
+mount -t tmpfs -o size=512m,mode=0755,nosuid,nodev tmpfs /work
+mount -t tmpfs -o size=64m,mode=1777,nosuid,nodev tmpfs /tmp
+ip link set lo up 2>/dev/null
+export PATH=/usr/bin:/usr/sbin:/bin:/sbin HOME=/root LANG=C.UTF-8
+/usr/bin/python3 -I -B /noxx/agent.py
+echo "noxx-init: agent exited rc=$?"
+sync
+poweroff -f
