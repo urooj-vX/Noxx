@@ -15,6 +15,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0",
+    "coverage>=7.6",
 ]
 
 [project.scripts]
@@ -22,6 +23,15 @@ noxx = "noxx.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.coverage.run]
+# Line coverage of the Noxx package for SonarQube Cloud (CI): relative paths so the report maps onto the repo.
+source = ["src/noxx"]
+relative_files = true
+branch = true
+
+[tool.coverage.xml]
+output = "coverage.xml"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
