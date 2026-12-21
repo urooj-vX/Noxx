@@ -8,10 +8,19 @@ from pathlib import Path
 
 from noxx.config import NoxxConfig
 from noxx.git_ops import (
+    SnapshotExportError,
+    capture_worktree_snapshot,
     compute_worktree_diff_fingerprint,
+    export_snapshot,
     has_working_tree_changes,
     head_commit,
+    import_export_changes,
+    record_candidate,
+    remove_export,
 )
+from noxx.path_policy import ExecBitApproval, ImportRejected, normalize_approvals
+from noxx.publication_errors import PublicationIntegrityError
+from noxx.state import CheckpointStore
 from noxx.logging_utils import RunLogger
 from noxx.models import (
     GitHubIssue,
@@ -22,9 +31,10 @@ from noxx.models import (
     VerificationResult,
 )
 from noxx.reproducer_guard import ReproducerGuard
+from noxx.roles.isolated_gates import run_isolated_gates
 from noxx.sandbox import SandboxRunner
 from noxx.sonarqube import SonarGateChecker
-from noxx.tirion_runner import RepairAgent, build_redacted_excerpt
+from noxx.tirion_runner import RepairAgent, TirionRunResult, build_redacted_excerpt
 
 
 class RepairRole:
@@ -91,10 +101,10 @@ class RepairRole:
                 role="repair",
                 attempt=attempt_num,
             )
-            tirion_res = self.tirion.run_repair(
-                worktree_dir=worktree_dir,
-                prompt=prompt,
-                attempt=attempt_num,
+            # 12.2.12: the repair agent edits a disposable workspace, never the authoritative
+            # worktree. Once it has terminated, Noxx imports the resulting entries itself.
+            tirion_res = self._run_agent_in_repair_workspace(
+                worktree_dir, prompt=prompt, attempt=attempt_num, issue_number=issue.number
             )
 
             ok_post, msg_post = self.guard.verify_integrity(
@@ -106,44 +116,61 @@ class RepairRole:
                 )
 
             patch_applied = has_working_tree_changes(worktree_dir)
-            diff_fp = compute_worktree_diff_fingerprint(worktree_dir) if patch_applied else ""
             try:
                 base_sha = head_commit(worktree_dir)
             except Exception:  # noqa: BLE001
                 base_sha = ""
 
-            repro_run = self.sandbox.run(
-                [*self.config.verification.reproducer_command, str(repro_path)],
-                cwd=worktree_dir,
-                timeout_seconds=self.config.verification.timeout_seconds,
-                extra_pythonpath=[worktree_dir],
-                read_only_paths=[repro_path],
-            )
-            repro_passed = repro_run.returncode == 0
-
-            existing_run = self.sandbox.run(
-                self.config.verification.existing_test_command,
-                cwd=worktree_dir,
-                timeout_seconds=self.config.verification.timeout_seconds,
-            )
-            existing_passed = existing_run.returncode == 0
-
             sonar_res: SonarResult | None = None
             sonar_passed = False
             sonar_feedback = ""
-            if repro_passed and existing_passed:
-                sonar_res = self.sonar.check_quality_gate(
+            repro_run = None
+            repro_passed = False
+            existing_passed = False
+            existing_failure_text = ""
+            suite_scope = ""
+            diff_fp = ""
+            gates = None
+            if patch_applied:
+
+                def _sonar(export_dir: Path, _snap: object) -> SonarResult:
+                    return self.sonar.check_quality_gate(worktree_dir=export_dir, branch_name=branch_name)
+
+                # Reproducer/tests on a contained gating export; Sonar on a fresh export of the same
+                # snapshot only after every gating process is gone (Phase 12.2.10, N1/N2/N5).
+                gates = run_isolated_gates(
+                    config=self.config,
+                    sandbox=self.sandbox,
+                    guard=self.guard,
+                    reproducer=reproducer,
                     worktree_dir=worktree_dir,
-                    branch_name=branch_name,
+                    issue_number=issue.number,
+                    sonar_fn=_sonar,
+                    run_sonar_when=lambda g: (
+                        g.repro_passed and g.tests_passed and g.gating_intact and not g.failure_reasons
+                    ),
                 )
-                sonar_status_val = (sonar_res.sonar_status or sonar_res.status).strip().upper()
-                sonar_passed = (
-                    sonar_res.executed
-                    and sonar_res.passed
-                    and sonar_status_val == "OK"
-                )
-                if not sonar_passed:
-                    sonar_feedback = f"SonarQube ({sonar_res.status}): {sonar_res.details}"
+                diff_fp = gates.diff_fingerprint
+                repro_run = gates.repro_res
+                repro_passed = gates.repro_passed and gates.repro_hash_ok
+                existing_passed = gates.tests_passed and gates.gating_intact
+                suite_scope = str(gates.suite_eval.get("test_scope", ""))
+                existing_failure_text = "; ".join(gates.failure_reasons) or str(
+                    gates.suite_eval.get("raw_output", "")
+                )[-1500:]
+                if gates.sonar_ran and gates.sonar_res is not None:
+                    sonar_res = gates.sonar_res
+                    sonar_status_val = (sonar_res.sonar_status or sonar_res.status).strip().upper()
+                    sonar_passed = (
+                        sonar_res.executed
+                        and sonar_res.passed
+                        and sonar_status_val == "OK"
+                        and gates.sonar_intact
+                    )
+                    if not sonar_passed:
+                        sonar_feedback = f"SonarQube ({sonar_res.status}): {sonar_res.details}"
+                else:
+                    sonar_feedback = "SonarQube skipped until reproducer and existing tests pass."
             else:
                 sonar_feedback = "SonarQube skipped until reproducer and existing tests pass."
 
@@ -175,15 +202,18 @@ class RepairRole:
                 )
                 if tirion_excerpt:
                     feedback_parts.append(f"Tirion response excerpt: {tirion_excerpt}")
-            if not repro_passed:
+            if patch_applied and not repro_passed:
+                if repro_run is not None:
+                    feedback_parts.append(
+                        f"Reproducer test failed (exit {repro_run.returncode}):\n"
+                        f"{repro_run.combined_output[-1500:]}"
+                    )
+                else:
+                    feedback_parts.append("Reproducer did not run on the isolated verification export.")
+            if patch_applied and not existing_passed:
                 feedback_parts.append(
-                    f"Reproducer test failed (exit {repro_run.returncode}):\n"
-                    f"{repro_run.combined_output[-1500:]}"
-                )
-            if not existing_passed:
-                feedback_parts.append(
-                    f"Existing test suite failed (exit {existing_run.returncode}):\n"
-                    f"{existing_run.combined_output[-1500:]}"
+                    f"Test verification failed ({suite_scope or 'isolated gates'}):\n"
+                    f"{existing_failure_text[-1500:]}"
                 )
             if sonar_feedback and not sonar_passed:
                 feedback_parts.append(sonar_feedback)
@@ -205,11 +235,14 @@ class RepairRole:
                 sonar_ce_task_id=sonar_res.ce_task_id if sonar_res else "",
                 sonar_project_key=sonar_res.project_key if sonar_res else "",
                 sonar_server_url=sonar_res.server_url if sonar_res else "",
+                sonar_revision=sonar_res.revision if sonar_res else "",
                 baseline_commit=base_sha,
                 diff_fingerprint=diff_fp,
                 reproducer_sha256=reproducer.sha256,
                 tirion_excerpt=tirion_excerpt,
                 feedback=feedback,
+                sonar_scan_isolated=bool(gates is not None and gates.sonar_ran and gates.sonar_intact),
+                sonar_snapshot_digest=gates.snapshot_digest if gates is not None and gates.sonar_ran else "",
             )
             attempts.append(record)
             if on_attempt is not None:
@@ -241,6 +274,54 @@ class RepairRole:
                 break
 
         return attempts
+
+    def _exec_bit_approvals(self, issue_number: int | None, baseline_commit: str) -> tuple[ExecBitApproval, ...]:
+        """Operator approvals recorded with `noxx approve-exec` (never inferred from the issue or the agent)."""
+        if issue_number is None:
+            return ()
+        rows = CheckpointStore(self.config.state_db_path).list_exec_bit_approvals(issue_number, baseline_commit)
+        return normalize_approvals(rows)
+
+    def _run_agent_in_repair_workspace(
+        self, worktree_dir: Path, *, prompt: str, attempt: int, issue_number: int | None = None
+    ) -> TirionRunResult:
+        snap = capture_worktree_snapshot(worktree_dir, include_artifacts=False)
+        exports_root = (self.config.paths.runtime_dir / "exports").resolve()
+        try:
+            repair_dir = export_snapshot(worktree_dir, snap, exports_root, label="repair")
+        except (SnapshotExportError, OSError, RuntimeError) as exc:
+            raise RuntimeError(f"Unable to create isolated repair workspace for attempt {attempt}: {exc}") from exc
+        try:
+            tirion_res = self.tirion.run_repair(worktree_dir=repair_dir, prompt=prompt, attempt=attempt)
+            # U9 (M5): nothing is imported from a failed, degraded, refused or unparseable run.
+            if getattr(tirion_res, "classification", "") and not getattr(tirion_res, "accepted", False):
+                return tirion_res
+            try:
+                import_export_changes(
+                    repair_dir,
+                    worktree_dir,
+                    expected_head=snap.head,
+                    approvals=self._exec_bit_approvals(issue_number, snap.head),
+                    issue_number=issue_number,
+                    record_approval_use=lambda used: CheckpointStore(self.config.state_db_path).record_exec_bit_approval_uses(
+                        [(a.issue_number, a.baseline_commit, a.path, a.blob_sha) for a in used],
+                        run_id=str(getattr(self, "run_id", "") or ""),
+                        attempt=attempt,
+                    ),
+                )
+            except (SnapshotExportError, PublicationIntegrityError, OSError) as exc:
+                raise RuntimeError(
+                    f"Repair attempt {attempt} produced changes that cannot be imported safely: {exc}"
+                ) from exc
+            if issue_number is not None:
+                # U4: the validated worktree state is accumulated into refs/noxx/candidates/issue-N.
+                try:
+                    record_candidate(worktree_dir)
+                except (PublicationIntegrityError, ImportRejected, OSError) as exc:
+                    raise RuntimeError(f"Repair attempt {attempt}: candidate accumulation failed: {exc}") from exc
+            return tirion_res
+        finally:
+            remove_export(repair_dir)
 
 
 @dataclass(frozen=True)
@@ -336,21 +417,30 @@ def reconcile_attempt_with_sonar(
             existing_passed = False
             failure_reasons.append("Cannot recheck tests without SandboxRunner.")
         else:
-            repro_run = sandbox.run(
-                [*config.verification.reproducer_command, str(repro_path)],
-                cwd=worktree_dir,
-                timeout_seconds=config.verification.timeout_seconds,
-                extra_pythonpath=[worktree_dir],
-                read_only_paths=[repro_path],
-            )
+            from noxx.roles.reproduce import isolated_execution_export
+
+            # Never run target code in the authoritative worktree (12.2.12).
+            with isolated_execution_export(worktree_dir, sandbox, config.verification, label="recheck") as (
+                run_dir,
+                export_problems,
+            ):
+                repro_run = sandbox.run(
+                    [*config.verification.reproducer_command, str(repro_path)],
+                    cwd=run_dir,
+                    timeout_seconds=config.verification.timeout_seconds,
+                    extra_pythonpath=[run_dir],
+                    read_only_paths=[repro_path],
+                )
+                existing_run = sandbox.run(
+                    config.verification.existing_test_command,
+                    cwd=run_dir,
+                    timeout_seconds=config.verification.timeout_seconds,
+                )
+            if export_problems:
+                failure_reasons.append(f"Recheck export mutated: {'; '.join(export_problems[:8])}.")
             repro_passed = repro_run.returncode == 0
             if not repro_passed:
                 failure_reasons.append(f"Post-patch reproducer failed (exit {repro_run.returncode}).")
-            existing_run = sandbox.run(
-                config.verification.existing_test_command,
-                cwd=worktree_dir,
-                timeout_seconds=config.verification.timeout_seconds,
-            )
             existing_passed = existing_run.returncode == 0
             if not existing_passed:
                 failure_reasons.append(f"Existing tests failed (exit {existing_run.returncode}).")

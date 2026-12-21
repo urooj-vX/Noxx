@@ -21,6 +21,7 @@ from noxx.config import (
 from noxx.logging_utils import RunLogger
 from noxx.models import GitHubIssue, ReproducerArtifact, SonarResult, TriageResult
 from noxx.reproducer_guard import ReproducerGuard
+from noxx.roles.reproduce import capture_baseline_suite_evidence
 from noxx.roles.repair import RepairRole
 from noxx.sandbox import SandboxIsolationError, SandboxRunner
 from noxx.tirion_runner import (
@@ -31,11 +32,40 @@ from noxx.tirion_runner import (
 )
 
 
+
+_REAL_POPEN = subprocess.Popen
+
+
+def _hanging_popen(hang_timeout: float):
+    """Phase 12.2.10: SandboxRunner now executes via contained `Popen` + bounded `wait`.
+
+    Simulate a hung command with a REAL long-running process whose bounded wait expires, so the
+    timeout path and containment's termination of the real process group are both exercised.
+    """
+
+    def _factory(cmd, **kwargs):
+        if list(cmd)[:1] == ["/bin/ps"]:  # containment's own process enumeration stays real
+            return _REAL_POPEN(cmd, **kwargs)
+        proc = _REAL_POPEN(["/bin/sleep", "60"], **kwargs)
+        real_wait = proc.wait
+        calls = {"n": 0}
+
+        def _wait(timeout=None):  # noqa: ASYNC109 - mirrors Popen.wait
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise subprocess.TimeoutExpired(cmd=cmd, timeout=hang_timeout)
+            return real_wait(timeout=timeout)
+
+        proc.wait = _wait  # type: ignore[method-assign]
+        return proc
+
+    return _factory
+
 class TirionRunnerTests(unittest.TestCase):
     def test_build_command_and_isolated_home_env(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             sb = SandboxRunner(Path(tmp) / "sb", require_os_sandbox=False)
-            cfg = TirionConfig(
+            cfg = TirionConfig(host_execution="test-double",
                 binary="tirion",
                 provider_profile="chatgpt-2",
                 model="gpt-6-luna",
@@ -133,7 +163,7 @@ class TirionRunnerTests(unittest.TestCase):
             )
             fake_tirion.chmod(0o755)
 
-            res = TirionCliRunner(TirionConfig(binary=str(fake_tirion)), sandbox=sb).run_repair(
+            res = TirionCliRunner(TirionConfig(host_execution="test-double", binary=str(fake_tirion)), sandbox=sb).run_repair(
                 worktree_dir=root,
                 prompt="hello",
                 attempt=1,
@@ -155,7 +185,7 @@ class TirionRunnerTests(unittest.TestCase):
             )
             bad_json_tirion.chmod(0o755)
             bad_res = TirionCliRunner(
-                TirionConfig(binary=str(bad_json_tirion)), sandbox=sb
+                TirionConfig(host_execution="test-double", binary=str(bad_json_tirion)), sandbox=sb
             ).run_repair(worktree_dir=root, prompt="hello", attempt=1)
             self.assertEqual(bad_res.exit_code, 1)
             self.assertEqual(bad_res.outcome, "failed")
@@ -172,7 +202,7 @@ class TirionRunnerTests(unittest.TestCase):
             )
             err_json_tirion.chmod(0o755)
             err_res = TirionCliRunner(
-                TirionConfig(binary=str(err_json_tirion)), sandbox=sb
+                TirionConfig(host_execution="test-double", binary=str(err_json_tirion)), sandbox=sb
             ).run_repair(worktree_dir=root, prompt="hello", attempt=1)
             self.assertEqual(err_res.exit_code, 1)
             self.assertEqual(err_res.outcome, "failure")
@@ -180,7 +210,7 @@ class TirionRunnerTests(unittest.TestCase):
             self.assertEqual(err_res.final_text, "auth failed")
 
             missing_res = TirionCliRunner(
-                TirionConfig(binary="/nonexistent/tirion"), sandbox=sb
+                TirionConfig(host_execution="test-double", binary="/nonexistent/tirion"), sandbox=sb
             ).run_repair(worktree_dir=root, prompt="hello", attempt=1)
             self.assertEqual(missing_res.exit_code, 127)
             self.assertEqual(missing_res.outcome, "binary_not_found")
@@ -189,11 +219,8 @@ class TirionRunnerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             sb = SandboxRunner(root / "sb", require_os_sandbox=False)
-            runner = TirionCliRunner(TirionConfig(binary="tirion", timeout_seconds=5), sandbox=sb)
-            with patch(
-                "noxx.sandbox.subprocess.run",
-                side_effect=subprocess.TimeoutExpired(cmd=["tirion"], timeout=35, output=b"partial"),
-            ):
+            runner = TirionCliRunner(TirionConfig(host_execution="test-double", binary="tirion", timeout_seconds=5), sandbox=sb)
+            with patch("noxx.sandbox.subprocess.Popen", side_effect=_hanging_popen(35)):
                 res = runner.run_repair(worktree_dir=root, prompt="hello", attempt=2)
             self.assertEqual(res.exit_code, 143)
             self.assertEqual(res.outcome, "timeout")
@@ -207,7 +234,7 @@ class TirionRunnerTests(unittest.TestCase):
                 require_os_sandbox=True,
                 sandbox_exec_binary="/nonexistent/sandbox-exec",
             )
-            runner = TirionCliRunner(TirionConfig(binary="tirion"), sandbox=sb)
+            runner = TirionCliRunner(TirionConfig(host_execution="test-double", binary="tirion"), sandbox=sb)
             with self.assertRaises(SandboxIsolationError):
                 runner.run_repair(worktree_dir=root, prompt="hello", attempt=1)
 
@@ -249,7 +276,9 @@ class TirionRunnerTests(unittest.TestCase):
                 encoding="utf-8",
             )
             fake_no_oauth.chmod(0o755)
+            self.assertEqual(cfg.tirion.host_execution, "refuse")  # U10: noxx.toml can never enable host Tirion
             cfg.tirion.binary = str(fake_no_oauth)
+            cfg.tirion.host_execution = "test-double"
             res = TirionCliRunner(cfg.tirion, sandbox=sb, tirion_home=cfg.tirion_home_dir).run_repair(
                 worktree_dir=root,
                 prompt="hello",
@@ -301,7 +330,7 @@ class TirionRunnerTests(unittest.TestCase):
             bare_ok = root / "bare-ok.py"
             bare_ok.write_text(f"#!{sys.executable}\nprint('finished')\n", encoding="utf-8")
             bare_ok.chmod(0o755)
-            res = TirionCliRunner(TirionConfig(binary=str(bare_ok)), sandbox=sb).run_repair(
+            res = TirionCliRunner(TirionConfig(host_execution="test-double", binary=str(bare_ok)), sandbox=sb).run_repair(
                 worktree_dir=root,
                 prompt="hello",
                 attempt=1,
@@ -338,6 +367,13 @@ class TirionRunnerTests(unittest.TestCase):
             wt = root / "wt"
             wt.mkdir()
             (wt / "calc.py").write_text("VALUE = 1\n", encoding="utf-8")
+            (wt / "test_calc.py").write_text(
+                "import unittest\nimport calc\n\n"
+                "class CalcTests(unittest.TestCase):\n"
+                "    def test_value_is_int(self) -> None:\n"
+                "        self.assertIsInstance(calc.VALUE, int)\n",
+                encoding="utf-8",
+            )
             subprocess.run(["git", "init", "-b", "main"], cwd=wt, check=True, capture_output=True)
             subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=wt, check=True)
             subprocess.run(["git", "config", "user.name", "T"], cwd=wt, check=True)
@@ -350,12 +386,29 @@ class TirionRunnerTests(unittest.TestCase):
             repro = ReproducerArtifact(
                 path=str(repro_path),
                 sha256=sha,
-                baseline_commit="deadbeef",
+                baseline_commit=subprocess.run(["git", "rev-parse", "HEAD"], cwd=wt, capture_output=True, text=True, check=True).stdout.strip(),  # Phase 12.2.10: real baseline HEAD (test-integrity reads the baseline Git tree)
                 baseline_failed=True,
                 baseline_output="AssertionError",
             )
             issue = GitHubIssue(number=1, title="Bug", body="Details")
             triage = TriageResult(actionable=True, summary="bug", reason="ok")
+            # A real unittest suite (inventory-capable) and its baseline evidence, captured on the
+            # unpatched baseline with the production capture function.
+            pass_verification = VerificationConfig(
+                existing_test_command=[sys.executable, "-m", "unittest", "discover", "-s", ".", "-p", "test_*.py"],
+                reproducer_command=[sys.executable, "-c", "import sys; sys.exit(0)"],
+            )
+            repro_ok = ReproducerArtifact(
+                **{
+                    **repro.__dict__,
+                    **capture_baseline_suite_evidence(
+                        pass_verification,
+                        SandboxRunner(root / "sb-base", require_os_sandbox=False),
+                        issue_number=1,
+                        worktree_dir=wt,
+                    ),
+                }
+            )
 
             class _NoopZeroExitAgent:
                 def run_repair(self, *, worktree_dir: Path, prompt: str, attempt: int) -> TirionRunResult:  # noqa: ARG002
@@ -374,7 +427,7 @@ class TirionRunnerTests(unittest.TestCase):
             cfg = NoxxConfig(
                 github=GitHubConfig(fork_repo="o/f", issue_repo="o/f"),
                 paths=PathsConfig(target_repo_dir=wt, runtime_dir=root / "rt"),
-                tirion=TirionConfig(max_repair_attempts=1),
+                tirion=TirionConfig(host_execution="test-double", max_repair_attempts=1),
                 sandbox=SandboxConfig(require_os_sandbox=False),
                 verification=VerificationConfig(
                     existing_test_command=[sys.executable, "-c", "import sys; sys.exit(1)"],
@@ -437,10 +490,7 @@ class TirionRunnerTests(unittest.TestCase):
                 paths=cfg.paths,
                 tirion=cfg.tirion,
                 sandbox=cfg.sandbox,
-                verification=VerificationConfig(
-                    existing_test_command=[sys.executable, "-c", "import sys; sys.exit(0)"],
-                    reproducer_command=[sys.executable, "-c", "import sys; sys.exit(0)"],
-                ),
+                verification=pass_verification,
                 sonarqube=cfg.sonarqube,
             )
             role_ok = RepairRole(
@@ -451,7 +501,7 @@ class TirionRunnerTests(unittest.TestCase):
                 sonar=_PassingSonar(),
                 logger=logger,
             )
-            ok_attempts = role_ok.run(issue, triage, repro, worktree_dir=wt, branch_name="noxx/issue-1")
+            ok_attempts = role_ok.run(issue, triage, repro_ok, worktree_dir=wt, branch_name="noxx/issue-1")
             self.assertTrue(ok_attempts[0].patch_applied)
             self.assertEqual(ok_attempts[0].repair_outcome, "verified_fix")
 
