@@ -14,14 +14,16 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Protocol
 
+from noxx.bounded_parsers import BoundedParseError, parse_report_task_file
 from noxx.config import SonarQubeConfig
 from noxx.git_ops import _external_git_meta_dir, _sanitize_git_meta_dir
 from noxx.models import SonarResult
-from noxx.sandbox import ExecutionProfile, SENSITIVE_ENV_VARS, SandboxRunner
+from noxx.sandbox import ExecutionProfile, NetworkPolicy, SENSITIVE_ENV_VARS, SandboxRunner
 
 _SONAR_ENV_PREFIXES = ("SONAR_", "JAVA_")
 MIN_US_SCANNER_VERSION = (7, 1, 0, 4889)
 _SCANNER_VERSION_RE = re.compile(r"(?:SonarScanner(?:\s+CLI)?\s+|Scanner\s+)(\d+\.\d+\.\d+(?:\.\d+)?)")
+_HEX40_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 _ISOLATED_SONAR_GITCONFIG = (
     "[core]\n"
     "\tautocrlf = false\n"
@@ -61,6 +63,7 @@ class SonarQubeClient:
 
     def __init__(self, config: SonarQubeConfig, sandbox: SandboxRunner | None = None) -> None:
         self.config = config
+        self._last_ce_metadata: dict[str, str] = {}
         if sandbox is not None:
             self.sandbox = sandbox
         else:
@@ -84,6 +87,11 @@ class SonarQubeClient:
         elif Path(self.config.scanner_binary).is_absolute():
             ro_paths.append(Path(self.config.scanner_binary).resolve().parent)
         return ro_paths
+
+    def _configured_token(self) -> str:
+        from noxx.credentials import read_secret
+
+        return read_secret(env_name=self.config.token_env, file_path=getattr(self.config, "token_file", None))
 
     def prepare_isolated_sonar_home(self, *, sonar_home: Path | None = None) -> Path:
         """Create isolated `sonar_home` with a minimal `.gitconfig` so JGit avoids host `~/.gitconfig`."""
@@ -164,7 +172,7 @@ class SonarQubeClient:
         """Verify SONAR_TOKEN validity and project Quality Gate reachability without running a scan."""
         if not self.config.enabled:
             return SonarResult(executed=False, passed=False, status="NOT_CONFIGURED", details="SonarQube disabled in config.")
-        token = os.environ.get(self.config.token_env, "")
+        token = self._configured_token()
         if not token or not self.config.project_key:
             return SonarResult(
                 executed=False,
@@ -204,7 +212,7 @@ class SonarQubeClient:
                 details="SonarQube quality gate is disabled in config; cannot mark fix verified.",
             )
 
-        token = os.environ.get(self.config.token_env, "")
+        token = self._configured_token()
         if not token or not self.config.project_key:
             return SonarResult(
                 executed=False,
@@ -234,8 +242,16 @@ class SonarQubeClient:
             metadata_file.unlink()
         extra_env = self._scanner_extra_env(token, sonar_home=sonar_home)
 
+        # 12.2.12 (R10): the target-controlled `sonar-project.properties` is never read by the
+        # scanner (it could set bootstrap properties such as `sonar.scanner.javaExePath` or a
+        # proxy that receives SONAR_TOKEN). Only allowlisted analysis-scope keys are forwarded.
+        empty_settings = (scanner_work_dir / "noxx-project-settings.properties").resolve()
+        empty_settings.write_text("# Noxx: target sonar-project.properties is not trusted\n", encoding="utf-8")
+        forwarded = target_analysis_properties(worktree_dir)
         scanner_cmd = [
             self.config.scanner_binary,
+            f"-Dproject.settings={empty_settings}",
+            *(f"-D{key}={value}" for key, value in forwarded),
             f"-Dsonar.projectKey={self.config.project_key}",
             f"-Dsonar.host.url={self.config.host_url}",
             "-Dsonar.sources=.",
@@ -267,7 +283,8 @@ class SonarQubeClient:
                 extra_rw_paths=[sonar_home],
                 home_override=sonar_home,
                 extra_env=extra_env,
-                allow_network_override=True,
+                # U8: loopback-only egress to the configured server; any other host gets no network.
+                allow_network_override=NetworkPolicy.for_loopback_url(self.config.host_url),
                 profile=ExecutionProfile.SONAR_SCANNER,
             )
         except FileNotFoundError as exc:
@@ -297,77 +314,130 @@ class SonarQubeClient:
                 server_url=self.config.host_url.rstrip("/"),
             )
 
-        analysis_id = ""
-        ce_task_id = ""
-        if metadata_file.is_file():
+        if not metadata_file.is_file():
+            return SonarResult(
+                executed=True,
+                passed=False,
+                status="MISSING_REPORT_TASK",
+                sonar_status="MISSING_REPORT_TASK",
+                details=(
+                    "SonarScanner did not produce report-task.txt; refusing project-level Quality Gate "
+                    f"fallback (scanner exit={proc.returncode})."
+                ),
+                project_key=self.config.project_key,
+                server_url=self.config.host_url.rstrip("/"),
+            )
+
+        try:
             task_meta = self._read_report_task_metadata(metadata_file)
-            meta_proj = task_meta.get("projectKey", "")
-            meta_server = task_meta.get("serverUrl", "").rstrip("/")
-            if meta_proj and meta_proj != self.config.project_key:
-                return SonarResult(
-                    executed=True,
-                    passed=False,
-                    status="METADATA_MISMATCH",
-                    sonar_status="METADATA_MISMATCH",
-                    details=(
-                        f"report-task.txt projectKey {meta_proj!r} != configured "
-                        f"{self.config.project_key!r}"
-                    ),
-                    project_key=meta_proj,
-                    server_url=meta_server,
-                )
-            if meta_server and meta_server != self.config.host_url.rstrip("/"):
-                return SonarResult(
-                    executed=True,
-                    passed=False,
-                    status="METADATA_MISMATCH",
-                    sonar_status="METADATA_MISMATCH",
-                    details=(
-                        f"report-task.txt serverUrl {meta_server!r} != configured "
-                        f"{self.config.host_url.rstrip('/')!r}"
-                    ),
-                    project_key=meta_proj,
-                    server_url=meta_server,
-                )
-            ce_task_id = task_meta.get("ceTaskId", "")
-            if ce_task_id:
-                ce_status, resolved_aid, ce_comp = self.resolve_ce_task(ce_task_id, token=token)
-                if ce_comp and ce_comp != self.config.project_key:
-                    return SonarResult(
-                        executed=True,
-                        passed=False,
-                        status="METADATA_MISMATCH",
-                        sonar_status="METADATA_MISMATCH",
-                        details=(
-                            f"CE task component {ce_comp!r} != configured "
-                            f"{self.config.project_key!r}"
-                        ),
-                        ce_task_id=ce_task_id,
-                        project_key=ce_comp,
-                        server_url=self.config.host_url.rstrip("/"),
-                    )
-                if ce_status != "SUCCESS" or not resolved_aid:
-                    return SonarResult(
-                        executed=True,
-                        passed=False,
-                        status=f"CE_{ce_status}" if ce_status else "CE_FAILED",
-                        sonar_status=f"CE_{ce_status}" if ce_status else "CE_FAILED",
-                        details=(
-                            f"SonarQube Compute Engine task {ce_task_id} did not succeed "
-                            f"(status={ce_status}, analysisId={resolved_aid!r})."
-                        ),
-                        ce_task_id=ce_task_id,
-                        analysis_id=resolved_aid,
-                        project_key=self.config.project_key,
-                        server_url=self.config.host_url.rstrip("/"),
-                    )
-                analysis_id = resolved_aid
+        except BoundedParseError as exc:
+            return SonarResult(
+                executed=True,
+                passed=False,
+                status="REPORT_TASK_MALFORMED",
+                sonar_status="REPORT_TASK_MALFORMED",
+                details=f"report-task.txt rejected by the strict parser ({exc}); refusing Quality Gate fallback.",
+                project_key=self.config.project_key,
+                server_url=self.config.host_url.rstrip("/"),
+            )
+        meta_proj = task_meta.get("projectKey", "")
+        meta_server = task_meta.get("serverUrl", "").rstrip("/")
+        if meta_proj and meta_proj != self.config.project_key:
+            return SonarResult(
+                executed=True,
+                passed=False,
+                status="METADATA_MISMATCH",
+                sonar_status="METADATA_MISMATCH",
+                details=(
+                    f"report-task.txt projectKey {meta_proj!r} != configured "
+                    f"{self.config.project_key!r}"
+                ),
+                project_key=meta_proj,
+                server_url=meta_server,
+            )
+        if meta_server and meta_server != self.config.host_url.rstrip("/"):
+            return SonarResult(
+                executed=True,
+                passed=False,
+                status="METADATA_MISMATCH",
+                sonar_status="METADATA_MISMATCH",
+                details=(
+                    f"report-task.txt serverUrl {meta_server!r} != configured "
+                    f"{self.config.host_url.rstrip('/')!r}"
+                ),
+                project_key=meta_proj,
+                server_url=meta_server,
+            )
+        ce_task_id = task_meta.get("ceTaskId", "").strip()
+        if not ce_task_id:
+            return SonarResult(
+                executed=True,
+                passed=False,
+                status="MISSING_CE_TASK_ID",
+                sonar_status="MISSING_CE_TASK_ID",
+                details=(
+                    "report-task.txt is malformed or missing ceTaskId; refusing project-level Quality Gate "
+                    "fallback."
+                ),
+                project_key=self.config.project_key,
+                server_url=self.config.host_url.rstrip("/"),
+            )
+
+        self._last_ce_metadata = {}
+        ce_status, resolved_aid, ce_comp = self.resolve_ce_task(ce_task_id, token=token)
+        ce_revision = str(self._last_ce_metadata.get("revision", "") or "").strip()
+        if ce_status != "SUCCESS" or not resolved_aid:
+            return SonarResult(
+                executed=True,
+                passed=False,
+                status=f"CE_{ce_status}" if ce_status else "CE_FAILED",
+                sonar_status=f"CE_{ce_status}" if ce_status else "CE_FAILED",
+                details=(
+                    f"SonarQube Compute Engine task {ce_task_id} did not succeed "
+                    f"(status={ce_status}, analysisId={resolved_aid!r})."
+                ),
+                ce_task_id=ce_task_id,
+                analysis_id=resolved_aid,
+                project_key=self.config.project_key,
+                server_url=self.config.host_url.rstrip("/"),
+                revision=ce_revision,
+            )
+        if not ce_comp or ce_comp != self.config.project_key:
+            return SonarResult(
+                executed=True,
+                passed=False,
+                status="METADATA_MISMATCH",
+                sonar_status="METADATA_MISMATCH",
+                details=(
+                    f"CE task component {ce_comp!r} != configured "
+                    f"{self.config.project_key!r}"
+                ),
+                ce_task_id=ce_task_id,
+                project_key=ce_comp,
+                server_url=self.config.host_url.rstrip("/"),
+                revision=ce_revision,
+            )
+        if ce_revision and not _HEX40_RE.match(ce_revision):
+            return SonarResult(
+                executed=True,
+                passed=False,
+                status="REVISION_INVALID",
+                sonar_status="REVISION_INVALID",
+                details=f"CE task {ce_task_id} returned abbreviated or malformed revision {ce_revision!r}.",
+                ce_task_id=ce_task_id,
+                analysis_id=resolved_aid,
+                project_key=self.config.project_key,
+                server_url=self.config.host_url.rstrip("/"),
+                revision=ce_revision,
+            )
+        analysis_id = resolved_aid
 
         api_result = self._fetch_project_status(
             token=token,
             branch_name=branch_name,
             analysis_id=analysis_id,
             ce_task_id=ce_task_id,
+            revision=ce_revision,
         )
         if api_result is None:
             return SonarResult(
@@ -418,12 +488,8 @@ class SonarQubeClient:
 
     @staticmethod
     def _read_report_task_metadata(metadata_file: Path) -> dict[str, str]:
-        meta: dict[str, str] = {}
-        for line in metadata_file.read_text(encoding="utf-8", errors="replace").splitlines():
-            if "=" in line:
-                k, v = line.split("=", 1)
-                meta[k.strip()] = v.strip()
-        return meta
+        """U6: bounded, no-follow, strict UTF-8; duplicate or malformed keys raise BoundedParseError."""
+        return parse_report_task_file(metadata_file)
 
     def resolve_ce_task(
         self,
@@ -446,7 +512,19 @@ class SonarQubeClient:
                 ce_status = str(task_obj.get("status", "UNKNOWN")).upper()
                 analysis_id = str(task_obj.get("analysisId", "") or "")
                 component_key = str(task_obj.get("componentKey", "") or "")
+                revision = str(
+                    task_obj.get("revision")
+                    or task_obj.get("scmRevision")
+                    or task_obj.get("commitSha")
+                    or ""
+                ).strip()
                 if ce_status in ("SUCCESS", "FAILED", "CANCELED"):
+                    self._last_ce_metadata = {
+                        "ce_task_id": ce_task_id,
+                        "analysis_id": analysis_id,
+                        "component_key": component_key,
+                        "revision": revision,
+                    }
                     return ce_status, analysis_id, component_key
             if time.monotonic() >= deadline:
                 return "TIMEOUT", "", ""
@@ -516,7 +594,20 @@ class SonarQubeClient:
                 server_url=configured_host,
             )
 
-        effective_token = (token if token is not None else os.environ.get(self.config.token_env, "")).strip()
+        clean_ce = ce_task_id.strip()
+        if not clean_ce:
+            return SonarResult(
+                executed=False,
+                passed=False,
+                status="MISSING_CE_TASK_ID",
+                sonar_status="MISSING_CE_TASK_ID",
+                details="Missing SonarQube ceTaskId; refusing analysisId-only Quality Gate lookup.",
+                analysis_id=clean_aid,
+                project_key=configured_proj,
+                server_url=configured_host,
+            )
+
+        effective_token = (token if token is not None else self._configured_token()).strip()
         if not effective_token:
             return SonarResult(
                 executed=False,
@@ -525,58 +616,77 @@ class SonarQubeClient:
                 sonar_status="MISSING_CREDENTIALS",
                 details=f"Missing {self.config.token_env}; cannot query SonarQube Quality Gate API.",
                 analysis_id=clean_aid,
-                ce_task_id=ce_task_id,
+                ce_task_id=clean_ce,
                 project_key=configured_proj,
                 server_url=configured_host,
             )
 
-        if ce_task_id:
-            ce_status, resolved_aid, ce_comp = self.resolve_ce_task(ce_task_id, token=effective_token)
-            if ce_comp and ce_comp != configured_proj:
-                return SonarResult(
-                    executed=True,
-                    passed=False,
-                    status="PROJECT_MISMATCH",
-                    sonar_status="PROJECT_MISMATCH",
-                    details=f"CE task component {ce_comp!r} != configured {configured_proj!r}.",
-                    analysis_id=resolved_aid,
-                    ce_task_id=ce_task_id,
-                    project_key=ce_comp,
-                    server_url=configured_host,
-                )
-            if ce_status != "SUCCESS":
-                return SonarResult(
-                    executed=True,
-                    passed=False,
-                    status=f"CE_{ce_status}",
-                    sonar_status=f"CE_{ce_status}",
-                    details=f"CE task {ce_task_id} status is {ce_status} (expected SUCCESS).",
-                    analysis_id=resolved_aid or clean_aid,
-                    ce_task_id=ce_task_id,
-                    project_key=configured_proj,
-                    server_url=configured_host,
-                )
-            if not resolved_aid or resolved_aid != clean_aid:
-                return SonarResult(
-                    executed=True,
-                    passed=False,
-                    status="ANALYSIS_ID_MISMATCH",
-                    sonar_status="ANALYSIS_ID_MISMATCH",
-                    details=(
-                        f"CE task {ce_task_id} resolved to analysisId {resolved_aid!r}, "
-                        f"which does not match expected {clean_aid!r}."
-                    ),
-                    analysis_id=resolved_aid,
-                    ce_task_id=ce_task_id,
-                    project_key=configured_proj,
-                    server_url=configured_host,
-                )
+        self._last_ce_metadata = {}
+        ce_status, resolved_aid, ce_comp = self.resolve_ce_task(clean_ce, token=effective_token)
+        ce_revision = str(self._last_ce_metadata.get("revision", "") or "")
+        if not ce_comp or ce_comp != configured_proj:
+            return SonarResult(
+                executed=True,
+                passed=False,
+                status="PROJECT_MISMATCH",
+                sonar_status="PROJECT_MISMATCH",
+                details=f"CE task component {ce_comp!r} != configured {configured_proj!r}.",
+                analysis_id=resolved_aid,
+                ce_task_id=clean_ce,
+                project_key=ce_comp,
+                server_url=configured_host,
+                revision=ce_revision,
+            )
+        if ce_status != "SUCCESS":
+            return SonarResult(
+                executed=True,
+                passed=False,
+                status=f"CE_{ce_status}",
+                sonar_status=f"CE_{ce_status}",
+                details=f"CE task {clean_ce} status is {ce_status} (expected SUCCESS).",
+                analysis_id=resolved_aid or clean_aid,
+                ce_task_id=clean_ce,
+                project_key=configured_proj,
+                server_url=configured_host,
+                revision=ce_revision,
+            )
+        if not resolved_aid or resolved_aid != clean_aid:
+            return SonarResult(
+                executed=True,
+                passed=False,
+                status="ANALYSIS_ID_MISMATCH",
+                sonar_status="ANALYSIS_ID_MISMATCH",
+                details=(
+                    f"CE task {clean_ce} resolved to analysisId {resolved_aid!r}, "
+                    f"which does not match expected {clean_aid!r}."
+                ),
+                analysis_id=resolved_aid,
+                ce_task_id=clean_ce,
+                project_key=configured_proj,
+                server_url=configured_host,
+                revision=ce_revision,
+            )
+
+        if ce_revision and not _HEX40_RE.match(ce_revision):
+            return SonarResult(
+                executed=True,
+                passed=False,
+                status="REVISION_INVALID",
+                sonar_status="REVISION_INVALID",
+                details=f"CE task {clean_ce} returned abbreviated or malformed revision {ce_revision!r}.",
+                analysis_id=resolved_aid,
+                ce_task_id=clean_ce,
+                project_key=configured_proj,
+                server_url=configured_host,
+                revision=ce_revision,
+            )
 
         api_result = self._fetch_project_status(
             token=effective_token,
             branch_name="",
             analysis_id=clean_aid,
-            ce_task_id=ce_task_id,
+            ce_task_id=clean_ce,
+            revision=ce_revision,
         )
         if api_result is None:
             return SonarResult(
@@ -586,9 +696,10 @@ class SonarQubeClient:
                 sonar_status="API_UNAVAILABLE",
                 details="SonarQube Quality Gate API response unavailable; failing closed.",
                 analysis_id=clean_aid,
-                ce_task_id=ce_task_id,
+                ce_task_id=clean_ce,
                 project_key=configured_proj,
                 server_url=configured_host,
+                revision=ce_revision,
             )
         return api_result
 
@@ -613,6 +724,7 @@ class SonarQubeClient:
         branch_name: str,
         analysis_id: str = "",
         ce_task_id: str = "",
+        revision: str = "",
     ) -> SonarResult | None:
         configured_proj = self.config.project_key
         configured_host = self.config.host_url.rstrip("/")
@@ -705,6 +817,7 @@ class SonarQubeClient:
             ce_task_id=ce_task_id,
             project_key=configured_proj,
             server_url=configured_host,
+            revision=revision,
         )
 
     def _fetch_actionable_issues(self, *, token: str, branch_name: str) -> str:
@@ -733,3 +846,59 @@ class SonarQubeClient:
             msg = item.get("message", "")
             lines.append(f"- [{sev}] {comp}:{line} ({rule}): {msg}")
         return "\n".join(lines)
+
+
+# Analysis-scope keys a target repository may set for its own scan (12.2.12, R10). Bootstrap,
+# server, credential, proxy, JVM, plugin and working-directory keys are never forwarded.
+TARGET_SONAR_PROPERTY_ALLOWLIST = frozenset(
+    {
+        "sonar.exclusions",
+        "sonar.inclusions",
+        "sonar.tests",
+        "sonar.test.inclusions",
+        "sonar.test.exclusions",
+        "sonar.coverage.exclusions",
+        "sonar.cpd.exclusions",
+        "sonar.sourceEncoding",
+        "sonar.python.version",
+    }
+)
+_SAFE_SONAR_VALUE_RE = re.compile(r"^[A-Za-z0-9_.,*/ \-]{1,2000}$")
+
+
+def _parse_java_properties(text: str) -> list[tuple[str, str]]:
+    """Minimal `.properties` parser (comments, `=`/`:`/space separators, line continuations)."""
+    entries: list[tuple[str, str]] = []
+    logical = ""
+    for raw in text.splitlines():
+        line = raw.lstrip()
+        if not logical and (not line or line.startswith(("#", "!"))):
+            continue
+        if line.endswith("\\") and not line.endswith("\\\\"):
+            logical += line[:-1]
+            continue
+        logical += line
+        match = re.match(r"^([^=:\s]+)\s*[=:\s]\s*(.*)$", logical)
+        if match:
+            entries.append((match.group(1).strip(), match.group(2).strip()))
+        logical = ""
+    return entries
+
+
+def target_analysis_properties(worktree_dir: Path) -> list[tuple[str, str]]:
+    """Allowlisted analysis-scope properties from the export's `sonar-project.properties`."""
+    props = worktree_dir / "sonar-project.properties"
+    try:
+        if props.is_symlink() or not props.is_file():
+            return []
+        text = props.read_text(encoding="utf-8", errors="replace")[:65536]
+    except OSError:
+        return []
+    out: list[tuple[str, str]] = []
+    for key, value in _parse_java_properties(text):
+        if key not in TARGET_SONAR_PROPERTY_ALLOWLIST or not _SAFE_SONAR_VALUE_RE.match(value):
+            continue
+        if any(part.strip().startswith("/") or ".." in part for part in value.split(",")):
+            continue
+        out.append((key, value))
+    return out
