@@ -44,6 +44,12 @@ permission_mode = "fail-on-ask"
 require_os_sandbox = true
 allow_network = false
 sandbox_exec_binary = "/usr/bin/sandbox-exec"
+# Phase 12.2.12: by default the kernel denies process creation inside every sandboxed command
+# (macOS Seatbelt `(deny process-fork)`), which is the only verified descendant-containment
+# boundary. Listing a profile here ("target_code", "tirion", "sonar_scanner") lets it create
+# processes under BEST-EFFORT containment that is NOT a security boundary. Production use of
+# forking profiles requires a disposable VM backend instead.
+best_effort_forking_profiles = []
 
 [verification]
 # Command run inside the isolated sandbox for existing tests
