@@ -29,5 +29,44 @@ runtime/
 .coverage
 htmlcov/
 
-# Local engineering audit reports
-PHASE_*.md
+# Local engineering audit reports (repository root only; docs/ is published)
+/PHASE_*.md
+/GITHUB_*_REPORT.md
+
+# Python and tool caches
+.ruff_cache/
+.mypy_cache/
+
+# Disposable-VM artifacts and runtime state (never committed; rebuilt from scripts + src/noxx/vm/pins.json)
+.noxx-dev/
+*.img
+*.raw
+*.qcow2
+*.iso
+*.dmg
+*.cpio
+*.cpio.gz
+*.apk
+APKINDEX.tar.gz
+noxx-vmctl
+runs/
+ledger/
+slots/
+*.sock
+*.log
+evidence.jsonl
+outcomes*.jsonl
+tmp/
+
+# Credentials and private keys
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+id_ecdsa*
+.netrc
+credentials.json
+*_credentials.json
+provider-credentials.json
