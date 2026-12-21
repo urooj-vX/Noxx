@@ -41,10 +41,12 @@ import tarfile
 import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .admission import Admission, AdmissionPolicy, Slot, VmCapacityError  # noqa: F401
 from .llm_broker import LLM_PORT, LlmBroker, MockLlmService
+if TYPE_CHECKING:  # the provider broker is imported only by runs that use it (the service daemon never does)
+    from .provider_broker import ProviderBroker, ProviderService
 
 BROKER_PORT = 7000
 MAX_LINE = 16 * 1024 * 1024
@@ -122,6 +124,7 @@ class GuestStep:
     user: str = "noxx"  # "noxx" (uid 1000) or "root" (guest root; used by the boundary probe)
     env: dict[str, str] = dataclasses.field(default_factory=dict)
     llm: bool = False  # step may talk to the (mock) LLM broker: it alone receives this run's LLM token
+    provider: bool = False  # step may use the restricted provider broker (Phase 6): it alone gets the channel
 
 
 @dataclasses.dataclass
@@ -152,6 +155,7 @@ class VmRunRecord:
     input_disk_sha256_before: str
     input_disk_sha256_after: str
     llm: dict[str, Any] = dataclasses.field(default_factory=dict)
+    provider: dict[str, Any] = dataclasses.field(default_factory=dict)
 
 
 class _Broker:
@@ -327,7 +331,8 @@ def _clean(value: Any, limit: int = 200) -> str:
 
 def _validate_job(job: GuestJob) -> None:
     for s in job.steps:
-        if any(k.startswith("NOXX_") for k in s.env) or s.user not in ("noxx", "root") or (s.llm and s.user != "noxx"):
+        if (any(k.startswith("NOXX_") for k in s.env) or s.user not in ("noxx", "root")
+                or ((s.llm or s.provider) and s.user != "noxx")):
             raise VmError(f"step {s.name!r}: NOXX_* env is reserved; LLM access only for unprivileged steps")
     names = [s.name for s in job.steps]
     if not names or len(set(names)) != len(names) or not all(_STEP_RE.match(n) for n in names):
@@ -345,7 +350,7 @@ def _validate_job(job: GuestJob) -> None:
         raise VmError(f"job input is {total} bytes; the limit is {MAX_INPUT_BYTES}")
 
 
-def _input_disk(job: GuestJob, llm_token: str | None = None) -> bytes:
+def _input_disk(job: GuestJob, llm_token: str | None = None, provider_token: str | None = None) -> bytes:
     _validate_job(job)
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w", format=tarfile.PAX_FORMAT) as tf:
@@ -356,6 +361,12 @@ def _input_disk(job: GuestJob, llm_token: str | None = None) -> bytes:
                 if llm_token is None:
                     raise VmError(f"step {s.name!r} needs the LLM broker but the run has none")
                 d["env"] = {**d["env"], "NOXX_LLM_TOKEN": llm_token, "NOXX_LLM_PORT": str(LLM_PORT)}
+            if s.provider:
+                if provider_token is None:
+                    raise VmError(f"step {s.name!r} needs the provider broker but the run has none")
+                from .provider_broker import PROVIDER_PORT
+                d["env"] = {**d["env"], "NOXX_PROVIDER_TOKEN": provider_token, "NOXX_PROVIDER_PORT": str(PROVIDER_PORT)}
+            d.pop("provider", None)
             steps.append(d)
         spec = {"steps": steps}
         entries = {**job.files, "job.json": (0o644, json.dumps(spec, sort_keys=True).encode())}
@@ -373,8 +384,13 @@ def _input_disk(job: GuestJob, llm_token: str | None = None) -> bytes:
     return raw + b"\0" * ((-len(raw)) % (1 << 20)) + b"\0" * (1 << 20)
 
 
-def load_pins() -> dict[str, str]:
-    return json.loads(PINS_FILE.read_text())
+def load_pins(profile: str | None = None) -> dict[str, str]:
+    """`pins.json` (guest-v4, default) or `pins-<profile>.json` (e.g. 'tirion' -> guest-v5)."""
+    if profile is None:
+        return json.loads(PINS_FILE.read_text())
+    if not re.fullmatch(r"[a-z0-9]{1,16}", profile):
+        raise VmBackendUnavailable("bad pins profile")
+    return json.loads(PINS_FILE.with_name(f"pins-{profile}.json").read_text())
 
 
 class VmSupervisor:
@@ -465,11 +481,21 @@ class VmSupervisor:
     # ---- one run ----
     def run(self, job: GuestJob, *, cpus: int = 2, memory_mib: int = 1024, max_seconds: float = 300,
             ready_timeout: float = 60, console_cap: int = 256 * 1024, llm: MockLlmService | None = None,
+            provider: ProviderService | None = None,
             admission_wait: float = 0.0, _crash_after_launch: bool = False) -> VmRunRecord:
         if self.cancel.is_set():
             raise VmError("supervisor is shutting down; run refused")
+        if llm is not None and provider is not None:
+            raise VmError("a run uses either the mock LLM broker or the provider broker, never both")
         llm_token = secrets.token_hex(16) if llm is not None else None
-        disk_bytes = _input_disk(job, llm_token)  # validates the job before anything is created
+        provider_token = secrets.token_hex(16) if provider is not None else None
+        disk_bytes = _input_disk(job, llm_token, provider_token)  # validates the job before anything is created
+        if provider is not None:
+            from .provider_broker import ProviderError
+            try:
+                provider.check_ready()  # key present and well-formed, quota left: before any VM exists
+            except ProviderError as e:
+                raise VmError(f"provider not ready: {e}") from None
         self.check_available()
         self.recover()
         run_id = time.strftime("%Y%m%dT%H%M%S") + "-" + secrets.token_hex(4)
@@ -477,14 +503,16 @@ class VmSupervisor:
         slot = self.admission.acquire(run_id=run_id, cpus=cpus, memory_mib=memory_mib, wait_seconds=admission_wait)
         try:
             return self._run_admitted(job, run_id, run_dir, slot, disk_bytes, llm, llm_token, cpus, memory_mib,
-                                      max_seconds, ready_timeout, console_cap, _crash_after_launch)
+                                      max_seconds, ready_timeout, console_cap, _crash_after_launch,
+                                      provider, provider_token)
         finally:
             slot.release()  # the launcher held an inherited copy of the lock; it is gone after teardown
 
     def _run_admitted(self, job: GuestJob, run_id: str, run_dir: Path, slot: Slot, disk_bytes: bytes,
                       llm: MockLlmService | None, llm_token: str | None, cpus: int, memory_mib: int,
                       max_seconds: float, ready_timeout: float, console_cap: int,
-                      _crash_after_launch: bool) -> VmRunRecord:
+                      _crash_after_launch: bool, provider: ProviderService | None = None,
+                      provider_token: str | None = None) -> VmRunRecord:
         g = self._global_lock()
         try:
             run_dir.mkdir(parents=True, mode=0o700)
@@ -521,6 +549,11 @@ class VmSupervisor:
             if llm is not None:
                 llm_broker = llm.open(run_dir, llm_token)  # type: ignore[arg-type]
                 ports.append({"port": LLM_PORT, "unix_socket": str(llm_broker.path)})
+            provider_broker = None
+            if provider is not None:
+                from .provider_broker import PROVIDER_PORT
+                provider_broker = provider.open(run_dir, provider_token)  # type: ignore[arg-type]
+                ports.append({"port": PROVIDER_PORT, "unix_socket": str(provider_broker.path)})
             cfg = {
                 "kernel": str(kernel), "initrd": str(initrd),
                 "cmdline": f"console=hvc0 quiet loglevel=3 panic=-1 noxx.port={BROKER_PORT}",
@@ -537,13 +570,15 @@ class VmSupervisor:
             broker.expect_peer(proc.pid)
             if llm_broker is not None:
                 llm_broker.expect_peer(proc.pid)
+            if provider_broker is not None:
+                provider_broker.expect_peer(proc.pid)
             start = _proc_start(proc.pid)
             ledger_write({"run_id": run_id, "pid": proc.pid, "start": start, "exe": str(exe), "owner": os.getpid()})
             if _crash_after_launch:  # test hook: simulate the supervisor dying with a live VM
                 os.close(lfd)  # what the kernel does when the owner dies
                 return VmRunRecord(run_id, [], {}, [], None, "crashed", "", [], disk_sha, "")
             return self._supervise(job, run_id, run_dir, proc, start, broker, disk, disk_sha, ready_timeout,
-                                   max_seconds, ledger_entry, lfd, llm_broker)
+                                   max_seconds, ledger_entry, lfd, llm_broker, provider_broker)
         except BaseException:
             if proc is not None and proc.poll() is None:
                 os.killpg(proc.pid, signal.SIGKILL)
@@ -560,7 +595,8 @@ class VmSupervisor:
 
     def _supervise(self, job: GuestJob, run_id: str, run_dir: Path, proc: subprocess.Popen, start: str | None,
                    broker: "_Broker", disk: Path, disk_sha: str, ready_timeout: float, max_seconds: float,
-                   ledger_entry: Path, lfd: int, llm_broker: LlmBroker | None = None) -> VmRunRecord:
+                   ledger_entry: Path, lfd: int, llm_broker: LlmBroker | None = None,
+                   provider_broker: ProviderBroker | None = None) -> VmRunRecord:
         events: list[dict[str, Any]] = []
         counters = {"events": 0, "vsock_reject": 0}
         reader = threading.Thread(target=self._read_events, args=(proc, events, counters), daemon=True)
@@ -581,14 +617,19 @@ class VmSupervisor:
             else:
                 deadline = time.monotonic() + max_seconds
                 while (not broker.done.is_set() and proc.poll() is None and time.monotonic() < deadline
-                       and not (llm_broker and llm_broker.violation) and not self.cancel.is_set()):
+                       and not (llm_broker and llm_broker.violation)
+                       and not (provider_broker and provider_broker.violation) and not self.cancel.is_set()):
                     broker.done.wait(0.2)
+                if provider_broker is not None and (self.cancel.is_set() or not broker.done.is_set()):
+                    provider_broker.cancel("run ended before the guest finished")
                 if not self.cancel.is_set():
                     broker.done.wait(1)
                 if self.cancel.is_set() and not broker.done.is_set():
                     error = "cancelled: supervisor shutting down"
                 elif llm_broker is not None and llm_broker.violation:
                     error = f"LLM broker violation: {llm_broker.violation}"
+                elif provider_broker is not None and provider_broker.violation:
+                    error = f"provider broker violation: {provider_broker.violation}"
                 elif broker.violation:
                     error = f"broker protocol violation: {broker.violation}"
                 elif broker.guest_error:
@@ -613,6 +654,8 @@ class VmSupervisor:
             broker.close()
             if llm_broker is not None:
                 llm_broker.close()
+            if provider_broker is not None:
+                provider_broker.close()
             console = (run_dir / "console.log").read_text(errors="replace")[-4000:] if (run_dir / "console.log").exists() else ""
             disk_after = _sha256(disk)
             sealed = list(broker.sealed)
@@ -631,12 +674,15 @@ class VmSupervisor:
             events.append({"event": "vsock_reject_total", "count": counters["vsock_reject"]})
         if llm_broker is not None and llm_broker.violation and error is None:
             error = f"LLM broker violation: {llm_broker.violation}"
+        if provider_broker is not None and provider_broker.violation and error is None:
+            error = f"provider broker violation: {provider_broker.violation}"
         llm_info = {} if llm_broker is None else {"requests": llm_broker.requests, "violation": llm_broker.violation,
                                                   "connected": llm_broker.connected.is_set(),
                                                   "foreign_peers": llm_broker.foreign_peers,
                                                   "sealed_exchanges": len(llm_broker.sealed)}
         rec = VmRunRecord(run_id, broker.results, broker.hello or {}, events, proc.returncode, teardown, _clean(console, 4000),
-                          sealed, disk_sha, disk_after, llm_info)
+                          sealed, disk_sha, disk_after, llm_info,
+                          {} if provider_broker is None else provider_broker.summary())
         if error:
             err = VmError(_clean(error, 500))
             err.record = rec  # type: ignore[attr-defined]

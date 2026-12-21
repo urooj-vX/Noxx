@@ -1,0 +1,9 @@
+{
+ "alpine_key_sha256": "d11f6b21c61b4274e182eb888883a8ba8acdbf820dcc7a6d82a7d9fc2fd2836d",
+ "image": "guest-v5",
+ "initramfs_sha256": "ed6fb1c6c1ad595f7d9068e53ceb2f2c3de5a8dad4edec2d6585258b772bc6df",
+ "kernel_sha256": "106178e113a708f07b85e1e8280de6c14b5514dc6ced26981beab2e3661f1957",
+ "launcher_sha256": "fe154e23155c5263641098ae52f4c05d14d700a55b1c6706496b212c9ae22261",
+ "tirion_executable_sha256": "1efa87a1cd44413fa2deab7774325439c40a9cdd2879ac96a56986d5e9706d90",
+ "tirion_release": "v0.5.0.983"
+}

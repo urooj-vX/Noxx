@@ -8,7 +8,8 @@ Provenance chain (fail closed on any mismatch):
   3. Every package: its own RSA signature is verified over its control member, the APKINDEX `C:` field
      must equal Q1+base64(sha1(control member)), and `.PKGINFO` `datahash` must equal sha256(data member).
 
-Only verified files are moved into the image cache. Usage: vm_fetch_alpine.py <cache-dir>
+Only verified files are moved into the image cache.
+Usage: vm_fetch_alpine.py <cache-dir> [--with PKG ...]   (extra root packages, e.g. `--with git` for guest-v5)
 """
 from __future__ import annotations
 
@@ -157,12 +158,13 @@ def resolve(pkgs: dict[str, dict[str, str]], roots: tuple[str, ...]) -> list[str
     return sorted(seen)
 
 
-def main(cache: Path) -> int:
+def main(cache: Path, extra: tuple[str, ...] = ()) -> int:
     cache.mkdir(parents=True, exist_ok=True)
     keydir, pkgdir = cache / "keys", cache / "apks"
     keydir.mkdir(exist_ok=True)
     pkgdir.mkdir(exist_ok=True)
-    record: dict = {"release": RELEASE, "arch": ARCH, "mirror": MIRROR, "keys": {}, "packages": {}}
+    roots = ROOT_PACKAGES + tuple(e for e in extra if e not in ROOT_PACKAGES)
+    record: dict = {"release": RELEASE, "arch": ARCH, "mirror": MIRROR, "keys": {}, "packages": {}, "roots": list(roots)}
 
     index_blob = fetch(f"{MIRROR}/APKINDEX.tar.gz")
     (cache / "APKINDEX.tar.gz").write_bytes(index_blob)
@@ -171,7 +173,7 @@ def main(cache: Path) -> int:
     index = parse_index(tar_members(rest[0])["APKINDEX"].decode())
     record["apkindex_sha256"] = hashlib.sha256(index_blob).hexdigest()
 
-    for name in resolve(index, ROOT_PACKAGES):
+    for name in resolve(index, roots):
         f = index[name]
         fname = f"{name}-{f['V']}.apk"
         blob = fetch(f"{MIRROR}/{fname}")
@@ -226,4 +228,8 @@ if __name__ == "__main__":
     if sys.argv[1] == "--verify":
         print(json.dumps(verify_cache(Path(sys.argv[2]))))
         sys.exit(0)
-    sys.exit(main(Path(sys.argv[1])))
+    args = sys.argv[1:]
+    extra = tuple(args[i + 1] for i, a in enumerate(args) if a == "--with")
+    if any(not re.fullmatch(r"[a-z0-9][a-z0-9+._-]{0,63}", e) for e in extra):
+        raise SystemExit("invalid --with package name")
+    sys.exit(main(Path(args[0]), extra))

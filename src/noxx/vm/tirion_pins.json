@@ -1,0 +1,16 @@
+{
+ "release": "v0.5.0.983",
+ "release_commit": "a793bae22837d708007b902707d3498e047015c6",
+ "base_url": "https://github.com/tirioncode/tirion/releases/download/v0.5.0.983/",
+ "archive": "tirion-aarch64-unknown-linux-musl.tar.gz",
+ "archive_size": 268868303,
+ "archive_sha256": "f21626ffb45c73e66572b023f57e4dde1ec791d1b0b099438205981abc6ec836",
+ "manifest_sha256": "506d02e91c5b6b49a35657ce5b90d2fef96fdda22ad47d7b1b38c8243612039b",
+ "release_key_sha256": "d2b620160090fba4fcf4d65476feecd130cc4eca8aca4e312deb6e6d09770179",
+ "key_mirror": "https://binaries.sonarsource.com/sonarsource-public.key",
+ "primary_fingerprint": "679F1EE92B19609DE816FDE81DB198F93525EC1A",
+ "signing_subkey": "F6584CC541E37D13894E7F88ECAFEC56B7CA31C7",
+ "executable_sha256": "1efa87a1cd44413fa2deab7774325439c40a9cdd2879ac96a56986d5e9706d90",
+ "executable_size": 546970720,
+ "members": ["LICENSE", "LICENSE_THIRD_PARTY.txt", "tirion"]
+}

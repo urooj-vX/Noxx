@@ -5,8 +5,12 @@ Deterministic: fixed ordering, uid/gid 0, mtime 0, gzip mtime 0, so two builds g
 Only allowlisted packages are unpacked, and only five kernel modules are shipped (vsock transport,
 virtio_blk, virtio-rng). Refuses to run if provenance.json is missing or a package hash differs from it.
 
-Usage: vm_build_image.py <alpine-cache-dir> <output-dir>
+Usage: vm_build_image.py <alpine-cache-dir> <output-dir> [--tirion <verified-tirion-dir>]
 Writes <output-dir>/{Image,initramfs.cpio.gz,image.json}.
+
+`--tirion` (guest-v5, Phase 6) additionally ships git and its libraries, the guest provider relay, and the
+Tirion executable produced by scripts/vm_fetch_tirion.py (re-hashed here against tirion_pins.json) at
+/opt/tirion/tirion. Without it the output is byte-identical to earlier builds (guest-v4).
 """
 from __future__ import annotations
 
@@ -25,6 +29,9 @@ GUEST = REPO / "vm" / "guest"
 USERLAND = ("musl", "busybox", "python3", "libbz2", "libexpat", "libffi", "xz-libs", "mpdecimal", "libncursesw",
             "libpanelw", "ncurses-terminfo-base", "readline", "sqlite-libs", "zlib", "libcrypto3", "libssl3",
             "libgcc", "zstd-libs")
+GIT_USERLAND = ("git", "pcre2", "libcurl", "brotli-libs", "c-ares", "libidn2", "libpsl", "libunistring",
+                "nghttp2-libs")
+TIRION_PINS = REPO / "src" / "noxx" / "vm" / "tirion_pins.json"
 MODULES = ("vsock", "vmw_vsock_virtio_transport_common", "vmw_vsock_virtio_transport", "virtio_blk", "virtio-rng")
 SKIP_PREFIXES = ("usr/share/man/", "usr/share/doc/", "usr/include/", "usr/lib/python3.14/test/",
                  "usr/lib/python3.14/idlelib/", "usr/lib/python3.14/tkinter/", "usr/lib/python3.14/ensurepip/")
@@ -75,7 +82,7 @@ def deterministic_gzip(data: bytes) -> bytes:
     return b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x02\xff" + body + struct.pack("<II", zlib.crc32(data), len(data) & 0xFFFFFFFF)
 
 
-def main(cache: Path, out: Path) -> int:
+def main(cache: Path, out: Path, tirion: Path | None = None) -> int:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import vm_fetch_alpine  # noqa: PLC0415
     vm_fetch_alpine.verify_cache(cache)  # re-check every signature, checksum and datahash before use
@@ -87,8 +94,9 @@ def main(cache: Path, out: Path) -> int:
             raise SystemExit(f"{meta['file']} does not match provenance.json; refusing")
         return blob
 
+    userland = USERLAND + (GIT_USERLAND if tirion is not None else ())
     cpio = Cpio()
-    for name in USERLAND:
+    for name in userland:
         data = members(apk(name))[2]
         with tarfile.open(fileobj=io.BytesIO(zlib.decompress(data, 31))) as tf:
             for m in tf.getmembers():
@@ -130,6 +138,21 @@ def main(cache: Path, out: Path) -> int:
     cpio.add("etc/hosts", 0o100644, b"127.0.0.1 localhost\n")
     for d in ("proc", "sys", "dev", "tmp", "work", "run", "root", "mnt", "bin", "sbin", "usr/sbin"):
         cpio.add(d, 0o040755)
+    tirion_sha = None
+    if tirion is not None:
+        pins = json.loads(TIRION_PINS.read_text())
+        exe = (tirion / "tirion").read_bytes()
+        tirion_sha = hashlib.sha256(exe).hexdigest()
+        if tirion_sha != pins["executable_sha256"] or len(exe) != pins["executable_size"]:
+            raise SystemExit("tirion executable does not match tirion_pins.json; refusing")
+        cpio.add("opt/tirion/tirion", 0o100755, exe)
+        for n in ("LICENSE", "LICENSE_THIRD_PARTY.txt"):
+            cpio.add(f"opt/tirion/{n}", 0o100644, (tirion / n).read_bytes())
+        cpio.add("noxx/provider_relay.py", 0o100644, (GUEST / "provider_relay.py").read_bytes())
+        # Tirion keeps machine-wide mutation leases under the account's passwd home (it ignores $HOME and
+        # XDG_*), so the step user's home must be writable: /tmp is the step's private tmpfs, wiped between steps.
+        cpio.add("etc/passwd", 0o100644, b"root:x:0:0:root:/root:/bin/sh\nnoxx:x:1000:1000:noxx:/tmp/noxx-home:/bin/sh\n")
+        del exe
 
     initrd = deterministic_gzip(cpio.build())
     out.mkdir(parents=True, exist_ok=True)
@@ -140,13 +163,17 @@ def main(cache: Path, out: Path) -> int:
         "initramfs_sha256": hashlib.sha256(initrd).hexdigest(),
         "kernel_version": prov["packages"]["linux-virt"]["version"],
         "alpine_release": prov["release"], "apkindex_sha256": prov["apkindex_sha256"],
-        "packages": {n: prov["packages"][n]["sha256"] for n in USERLAND + ("linux-virt",)},
+        "packages": {n: prov["packages"][n]["sha256"] for n in userland + ("linux-virt",)},
         "modules": list(MODULES), "entries": len(cpio.entries),
     }
+    if tirion_sha is not None:
+        manifest["tirion_executable_sha256"] = tirion_sha
+        manifest["tirion_release"] = json.loads(TIRION_PINS.read_text())["release"]
     (out / "image.json").write_text(json.dumps(manifest, indent=1, sort_keys=True))
     print(json.dumps({k: manifest[k] for k in ("kernel_sha256", "initramfs_sha256", "entries")}))
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(Path(sys.argv[1]), Path(sys.argv[2])))
+    a = sys.argv[1:]
+    sys.exit(main(Path(a[0]), Path(a[1]), Path(a[a.index("--tirion") + 1]) if "--tirion" in a else None))
