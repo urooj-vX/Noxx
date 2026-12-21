@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  noxx-vmd: Noxx disposable-VM supervisor as a least-privilege system daemon.
+  Installed (with administrator approval only) as /Library/LaunchDaemons/com.noxx.vmd.plist, root:wheel 0644.
+  Runs as _noxxvm (not root, not admin). Only members of the noxxclients group may submit jobs.
+  PREPARED, NOT INSTALLED. See deploy/macos/README.md.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.noxx.vmd</string>
+  <key>ProgramArguments</key>
+  <array>
+    <!-- the real root-owned CLT interpreter, not the /usr/bin/python3 xcrun shim (which may need a writable
+         per-user cache); preflight verifies it exists and is root-owned -->
+    <string>/Library/Developer/CommandLineTools/Library/Frameworks/Python3.framework/Versions/3.9/bin/python3</string>
+    <string>-I</string>
+    <string>-B</string>
+    <string>/usr/local/libexec/noxx/noxx-vmd</string>
+    <string>--vm-dir</string>
+    <string>/var/noxx/vm</string>
+    <string>--socket</string>
+    <string>/var/noxx/run/vmd.sock</string>
+    <string>--allow-group</string>
+    <string>noxxclients</string>
+    <string>--max-vms</string>
+    <string>1</string>
+    <string>--max-total-cpus</string>
+    <string>4</string>
+    <string>--max-total-memory-mib</string>
+    <string>4096</string>
+  </array>
+  <key>UserName</key>
+  <string>_noxxvm</string>
+  <key>GroupName</key>
+  <string>_noxxvm</string>
+  <key>InitGroups</key>
+  <true/>
+  <key>WorkingDirectory</key>
+  <string>/var/empty</string>
+  <key>Umask</key>
+  <integer>63</integer>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/bin:/bin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+  <key>ExitTimeOut</key>
+  <integer>120</integer>
+  <key>ProcessType</key>
+  <string>Standard</string>
+  <key>StandardOutPath</key>
+  <string>/var/log/noxx/vmd.log</string>
+  <key>StandardErrorPath</key>
+  <string>/var/log/noxx/vmd.log</string>
+  <key>SoftResourceLimits</key>
+  <dict>
+    <key>NumberOfFiles</key>
+    <integer>1024</integer>
+    <key>NumberOfProcesses</key>
+    <integer>64</integer>
+  </dict>
+</dict>
+</plist>
