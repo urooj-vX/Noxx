@@ -136,6 +136,7 @@ const WORKFLOW_STEP_TIMEOUT_CEILING_MS = Math.max(
 );
 
 const STAGE_ERROR_PROTOCOL_PREFIX = "__NOXX_STAGE_ERROR_V1__=";
+const VM_NONRETRYABLE_EXIT_CODE = 5;
 const NON_RETRYABLE_EXIT_CODES = new Set<number>([2, 3, 4]);
 const NON_RETRYABLE_FAILURE_KINDS = new Set<string>([
   "fatal_sandbox_error",
@@ -210,6 +211,7 @@ async function runPythonStage(
   payload: JsonObject,
   defaultTimeoutMs: number,
   signal?: AbortSignal,
+  stageModule: "noxx.stage_cli" | "noxx.vm.stage_cli" = "noxx.stage_cli",
 ): Promise<JsonObject> {
   const cwd = resolveNoxxRoot();
   const pythonBin = resolvePythonBin(cwd);
@@ -226,7 +228,7 @@ async function runPythonStage(
       }
     }
 
-    const child = spawn(pythonBin, ["-m", "noxx.stage_cli", "--stage", stage], {
+    const child = spawn(pythonBin, ["-m", stageModule, "--stage", stage], {
       cwd,
       env: childEnv,
       stdio: ["pipe", "pipe", "pipe"],
@@ -299,11 +301,18 @@ async function runPythonStage(
           failureKind = "worktree_state_error";
         } else if (exitCodeNum === 4) {
           failureKind = "execution_failure";
+        } else if (exitCodeNum === VM_NONRETRYABLE_EXIT_CODE) {
+          // noxx.vm.stage_cli: every failure is classified by the stage (rate limit, budget, cancelled, ...)
+          failureKind = authErr?.failure_kind || "vm_stage_failure";
         } else if (authErr?.failure_kind && NON_RETRYABLE_FAILURE_KINDS.has(authErr.failure_kind)) {
           failureKind = authErr.failure_kind;
         }
 
-        if (NON_RETRYABLE_EXIT_CODES.has(exitCodeNum) || (failureKind && NON_RETRYABLE_FAILURE_KINDS.has(failureKind))) {
+        if (
+          NON_RETRYABLE_EXIT_CODES.has(exitCodeNum) ||
+          exitCodeNum === VM_NONRETRYABLE_EXIT_CODE ||
+          (failureKind && NON_RETRYABLE_FAILURE_KINDS.has(failureKind))
+        ) {
           const effectiveKind = failureKind || "execution_failure";
           const envelope = JSON.stringify({
             exit_code: exitCodeNum,
@@ -384,6 +393,10 @@ const verifyTool = tool({
     runPythonStage("verify", input, SHORT_STAGE_TIMEOUT_MS, context?.signal),
 });
 
+// RETIRED (Phase 8): this host-pipeline workflow is no longer served by omega/omega.studio.json. Omega Studio
+// never loaded it (its retryOn function is not a JSON graph), and its repair stage targets the host pipeline,
+// which refuses Tirion. It is kept only because the legacy unit tests import it. The single production-intended
+// workflow is vmIssuePipelineWorkflow below (entry "noxx-vm-issue-pipeline").
 export const issuePipelineWorkflow = defineWorkflow({
   name: "noxx-issue-pipeline",
   steps: [
@@ -450,6 +463,87 @@ export const issuePipelineWorkflow = defineWorkflow({
     }),
     workflowEdge("reproduce", "final", { kind: "fallback" }),
     workflowEdge("repair", "verify"),
+    workflowEdge("verify", "final"),
+  ],
+});
+
+// ---- Phase 7: the disposable-VM pipeline (repair = real Tirion in guest-v5, verify = fresh guest-v4) ----------
+//
+// Every step has maxAttempts 1 and NO retryOn function: Omega Studio only loads graphs that are plain JSON,
+// and a stage that spent provider requests must never be re-run by an automatic retry. Each Python stage is
+// idempotent over Noxx's durable run store, so Omega's own re-execution of an interrupted step (Continue)
+// returns the sealed record of a completed stage, and an interrupted repair is never replayed without an
+// explicit, recorded authorization.
+const VM_STAGE_TIMEOUT_MS = resolveEnvTimeoutMs("NOXX_VM_STAGE_TIMEOUT_MS", 15 * 60 * 1000);
+const VM_REPAIR_TIMEOUT_MS = resolveEnvTimeoutMs("NOXX_VM_REPAIR_TIMEOUT_MS", 45 * 60 * 1000);
+
+function vmStageTool(
+  stage: "triage" | "reproduce" | "repair" | "verify",
+  description: string,
+  timeoutMs: number,
+) {
+  return tool({
+    name: `noxx_vm_${stage}`,
+    description,
+    inputSchema: STAGE_INPUT_SCHEMA,
+    // Truthful: re-executing a stage has the same effect. A completed stage returns its sealed record, reproduce
+    // and verify spend nothing, and repair refuses to replay an interrupted attempt without a recorded
+    // authorization (it never re-sends provider requests by itself). This lets Omega's journal re-run a step
+    // that was interrupted mid-flight instead of failing it as "indeterminate"; succeeded steps still replay.
+    annotations: { idempotent: true, openWorld: false },
+    execute: async (input, context) =>
+      runPythonStage(stage, input, timeoutMs, context?.signal, "noxx.vm.stage_cli"),
+  });
+}
+
+const VM_STEP_ARGUMENTS = {
+  issueNumber: "{{input.issueNumber}}",
+  configPath: "{{input.configPath}}",
+  runId: "{{input.runId}}",
+};
+const VM_NO_RETRY = { maxAttempts: 1 };
+
+export const vmIssuePipelineWorkflow = defineWorkflow({
+  name: "noxx-vm-issue-pipeline",
+  steps: [
+    inputStep("input"),
+    toolStep("triage", vmStageTool("triage", "Role 1: deterministic intake; pins issue, baseline and reproducer hash.", VM_STAGE_TIMEOUT_MS), {
+      arguments: { ...VM_STEP_ARGUMENTS, timeoutMs: "{{input.stageTimeoutMs}}" },
+      retry: VM_NO_RETRY,
+      config: { timeout: VM_STAGE_TIMEOUT_MS + 60_000 },
+    }),
+    toolStep("reproduce", vmStageTool("reproduce", "Role 2: run the hash-locked reproducer on the baseline in a fresh guest.", VM_STAGE_TIMEOUT_MS), {
+      arguments: { ...VM_STEP_ARGUMENTS, timeoutMs: "{{input.stageTimeoutMs}}" },
+      retry: VM_NO_RETRY,
+      config: { timeout: VM_STAGE_TIMEOUT_MS + 60_000 },
+    }),
+    toolStep("repair", vmStageTool("repair", "Role 3: one real Tirion repair attempt in a disposable guest via the provider broker.", VM_REPAIR_TIMEOUT_MS), {
+      arguments: { ...VM_STEP_ARGUMENTS, timeoutMs: "{{input.repairTimeoutMs}}" },
+      retry: VM_NO_RETRY,
+      config: { timeout: VM_REPAIR_TIMEOUT_MS + 60_000 },
+    }),
+    toolStep("verify", vmStageTool("verify", "Role 4: unchanged reproducer + tests on the candidate in a fresh guest; gates.", VM_STAGE_TIMEOUT_MS), {
+      arguments: { ...VM_STEP_ARGUMENTS, timeoutMs: "{{input.stageTimeoutMs}}" },
+      retry: VM_NO_RETRY,
+      config: { timeout: VM_STAGE_TIMEOUT_MS + 60_000 },
+    }),
+    outputStep("final", {
+      input: {
+        triage: "{{nodes.triage.content}}",
+        reproduce: "{{nodes.reproduce.content}}",
+        repair: "{{nodes.repair.content}}",
+        verify: "{{nodes.verify.content}}",
+      } satisfies Record<string, JsonValue>,
+    }),
+  ],
+  edges: [
+    workflowEdge("input", "triage"),
+    workflowEdge("triage", "reproduce", { kind: "branch", condition: { path: "output.content.actionable", equals: true } }),
+    workflowEdge("triage", "final", { kind: "fallback" }),
+    workflowEdge("reproduce", "repair", { kind: "branch", condition: { path: "output.content.baseline_failed", equals: true } }),
+    workflowEdge("reproduce", "final", { kind: "fallback" }),
+    workflowEdge("repair", "verify", { kind: "branch", condition: { path: "output.content.candidate_ready", equals: true } }),
+    workflowEdge("repair", "final", { kind: "fallback" }),
     workflowEdge("verify", "final"),
   ],
 });

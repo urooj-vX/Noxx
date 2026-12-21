@@ -2,11 +2,11 @@
   "name": "noxx-omega-orchestrator",
   "entries": [
     {
-      "id": "noxx-issue-pipeline",
+      "id": "noxx-vm-issue-pipeline",
       "kind": "workflow",
-      "label": "Noxx Issue Pipeline",
+      "label": "Noxx VM Issue Pipeline (disposable VMs, real Tirion)",
       "module": "./src/workflow.ts",
-      "export": "issuePipelineWorkflow"
+      "export": "vmIssuePipelineWorkflow"
     }
   ]
 }
