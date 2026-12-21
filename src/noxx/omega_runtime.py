@@ -2,17 +2,32 @@
 
 from __future__ import annotations
 
+import json
 import os
+import re
 import time
 from collections.abc import Callable
-from typing import Any, Protocol, TypeVar
+from typing import Any, NoReturn, Protocol, TypeVar
 
 from noxx.config import OmegaConfig
+from noxx.git_ops import WorktreeStateError
 from noxx.logging_utils import RunLogger
 from noxx.models import IssueCheckpoint, Stage
+from noxx.sandbox import SandboxIsolationError
 from noxx.state import CheckpointStore
 
 T = TypeVar("T")
+
+_STAGE_PROTOCOL_LINE_RE = re.compile(r"^__NOXX_STAGE_ERROR_V1__=(\{.*\})$")
+_ALLOWED_STAGE_FAILURE_KINDS = frozenset(
+    {
+        "fatal_sandbox_error",
+        "worktree_state_error",
+        "execution_failure",
+        "stage_retryable_error",
+        "resumable_failure",
+    }
+)
 
 
 class OmegaTransport(Protocol):
@@ -29,6 +44,132 @@ class OmegaTransport(Protocol):
 
 class OmegaExecutionError(RuntimeError):
     """Raised when an Omega workflow execution fails or times out."""
+
+
+class OmegaFatalSecurityError(SandboxIsolationError, OmegaExecutionError):
+    """Fatal OS-sandbox or security-policy violation propagated through Omega."""
+
+
+class OmegaWorktreeError(WorktreeStateError, OmegaExecutionError):
+    """Terminal worktree safety/identity error propagated through Omega."""
+
+
+class OmegaTerminalIssueError(OmegaExecutionError):
+    """Terminal non-resumable per-issue stage execution error in Omega."""
+
+
+def _extract_run_error_text(run: dict[str, Any]) -> str:
+    err = run.get("error")
+    if isinstance(err, dict):
+        parts = [str(err.get("code", "")), str(err.get("message", ""))]
+        return ": ".join(p for p in parts if p)
+    if err:
+        return str(err)
+    return ""
+
+
+def _parse_strict_protocol_record(run_err: str) -> tuple[str, str]:
+    """Parse ONLY an anchored `__NOXX_STAGE_ERROR_V1__=<json>` protocol line; ignore spoofs."""
+    parsed_kind = ""
+    parsed_msg = ""
+    for line in run_err.splitlines():
+        match = _STAGE_PROTOCOL_LINE_RE.match(line)
+        if not match:
+            continue
+        try:
+            parsed = json.loads(match.group(1))
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(parsed, dict):
+            continue
+        kind = parsed.get("failure_kind")
+        exit_code = parsed.get("exit_code")
+        if (
+            isinstance(kind, str)
+            and kind in _ALLOWED_STAGE_FAILURE_KINDS
+            and isinstance(exit_code, int)
+            and not isinstance(exit_code, bool)
+        ):
+            parsed_kind = kind
+            msg = parsed.get("message")
+            parsed_msg = msg if isinstance(msg, str) else ""
+    return parsed_kind, parsed_msg
+
+
+def _classify_omega_failure(current: IssueCheckpoint, run: dict[str, Any]) -> tuple[str, str]:
+    """Return `(failure_kind, error_message)` honoring authoritative SQLite state first."""
+    run_err = _extract_run_error_text(run)
+    proto_kind, proto_msg = _parse_strict_protocol_record(run_err)
+
+    # SQLite failure_kind persisted by stage_cli is authoritative and must NEVER be
+    # overridden by incidental exception names inside stdout/stderr text.
+    if current.failure_kind in ("publication_lock_contention", "publication_pending_reconciliation"):
+        detail = current.error or proto_msg or run_err or "publication pending"
+        return current.failure_kind, detail
+    if current.failure_kind in (
+        "fatal_sandbox_error",
+        "worktree_state_error",
+        "execution_failure",
+        "verification_invalidated",
+        "manual_review_required",
+    ):
+        detail = current.error or proto_msg or run_err or (
+            f"Omega run {current.omega_run_id or '?'} ended with status={run.get('status', 'failed')}"
+        )
+        return current.failure_kind, detail
+
+    if current.failure_kind == "stage_retryable_error" or current.stage == Stage.FAILED:
+        detail = current.error or proto_msg or run_err or (
+            f"Omega run {current.omega_run_id or '?'} ended with status={run.get('status', 'failed')}"
+        )
+        return "execution_failure", detail
+
+    detail = current.error or proto_msg or run_err or (
+        f"Omega run {current.omega_run_id or '?'} ended with status={run.get('status', 'failed')}"
+    )
+    if proto_kind == "fatal_sandbox_error":
+        return "fatal_sandbox_error", detail
+    if proto_kind == "worktree_state_error":
+        return "worktree_state_error", detail
+    if proto_kind in ("execution_failure", "stage_retryable_error"):
+        return "execution_failure", detail
+    return "resumable_failure", detail
+
+
+def _raise_typed_omega_failure(
+    store: CheckpointStore,
+    logger: RunLogger,
+    current: IssueCheckpoint,
+    *,
+    run: dict[str, Any],
+    attempt: int,
+    status: str,
+) -> NoReturn:
+    kind, detail = _classify_omega_failure(current, run)
+    current.error = detail
+    current.failure_kind = kind
+    if kind in ("worktree_state_error", "execution_failure", "verification_invalidated"):
+        current.stage = Stage.FAILED
+    store.save_checkpoint(current)
+    logger.log(
+        "omega_run_failed",
+        issue_number=current.issue_number,
+        attempt=attempt,
+        level="ERROR",
+        details={
+            "run_id": current.omega_run_id,
+            "status": status,
+            "failure_kind": kind,
+            "error": detail,
+        },
+    )
+    if kind == "fatal_sandbox_error":
+        raise OmegaFatalSecurityError(detail)
+    if kind == "worktree_state_error":
+        raise OmegaWorktreeError(detail)
+    if kind in ("execution_failure", "verification_invalidated"):
+        raise OmegaTerminalIssueError(detail)
+    raise OmegaExecutionError(detail)
 
 
 class OmegaDurableOrchestrator:
@@ -177,6 +318,18 @@ class OmegaDurableOrchestrator:
                     durability="sync",
                     idempotency_key=idempotency_key,
                 )
+            except (SandboxIsolationError, WorktreeStateError) as exc:
+                self.logger.log(
+                    "stage_failed",
+                    issue_number=checkpoint.issue_number,
+                    role="omega",
+                    attempt=attempt,
+                    level="ERROR",
+                    details={"error": str(exc), "error_type": type(exc).__name__},
+                )
+                checkpoint.error = f"omega workflow failed: {exc}"
+                self.store.save_checkpoint(checkpoint)
+                raise
             except Exception as exc:  # noqa: BLE001
                 last_exc = exc
                 self.logger.log(
@@ -196,17 +349,14 @@ class OmegaDurableOrchestrator:
             current.omega_run_id = str(run.get("id", ""))
             status = str(run.get("status", "")).lower()
             if status in ("failed", "cancelled", "timeout"):
-                err_msg = f"Omega run {current.omega_run_id or '?'} ended with status={status}"
-                current.error = err_msg
-                self.store.save_checkpoint(current)
-                self.logger.log(
-                    "omega_run_failed",
-                    issue_number=checkpoint.issue_number,
+                _raise_typed_omega_failure(
+                    self.store,
+                    self.logger,
+                    current,
+                    run=run,
                     attempt=attempt,
-                    level="ERROR",
-                    details={"run_id": current.omega_run_id, "status": status},
+                    status=status,
                 )
-                raise OmegaExecutionError(err_msg)
 
             self.store.save_checkpoint(current)
             self.logger.log(
@@ -254,6 +404,18 @@ class OmegaDurableOrchestrator:
                     attempt=attempt,
                 )
                 return result
+            except (SandboxIsolationError, WorktreeStateError) as exc:
+                self.logger.log(
+                    "stage_failed",
+                    issue_number=checkpoint.issue_number,
+                    role=stage.value,
+                    attempt=attempt,
+                    level="ERROR",
+                    details={"error": str(exc), "error_type": type(exc).__name__},
+                )
+                checkpoint.error = f"{stage.value} failed: {exc}"
+                self.store.save_checkpoint(checkpoint)
+                raise
             except Exception as exc:  # noqa: BLE001
                 last_exc = exc
                 self.logger.log(

@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -134,6 +135,76 @@ const WORKFLOW_STEP_TIMEOUT_CEILING_MS = Math.max(
   resolveEnvTimeoutMs("NOXX_MAX_STAGE_TIMEOUT_MS", DEFAULT_MAX_STEP_TIMEOUT_MS),
 );
 
+const STAGE_ERROR_PROTOCOL_PREFIX = "__NOXX_STAGE_ERROR_V1__=";
+const NON_RETRYABLE_EXIT_CODES = new Set<number>([2, 3, 4]);
+const NON_RETRYABLE_FAILURE_KINDS = new Set<string>([
+  "fatal_sandbox_error",
+  "worktree_state_error",
+  "execution_failure",
+]);
+
+class NonRetryableStageError extends Error {
+  readonly retryable = false;
+  readonly exitCode: number;
+  readonly failureKind: string;
+
+  constructor(message: string, exitCode: number, failureKind: string) {
+    super(message);
+    this.name = "NonRetryableStageError";
+    this.exitCode = exitCode;
+    this.failureKind = failureKind;
+  }
+}
+
+export function shouldRetryStageError(error: unknown): boolean {
+  return !(error instanceof NonRetryableStageError);
+}
+
+interface ParsedProtocolError {
+  exit_code?: number;
+  error_type?: string;
+  failure_kind?: string;
+  message?: string;
+  token?: string;
+}
+
+function parseAuthenticatedStageError(
+  stderr: string,
+  protocolToken: string,
+): ParsedProtocolError | null {
+  const lines = stderr.split(/\r?\n/);
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const line = lines[i] ?? "";
+    if (!line.startsWith(STAGE_ERROR_PROTOCOL_PREFIX)) {
+      continue;
+    }
+    const rawJson = line.slice(STAGE_ERROR_PROTOCOL_PREFIX.length);
+    try {
+      const parsed = JSON.parse(rawJson) as ParsedProtocolError;
+      if (
+        parsed &&
+        typeof parsed === "object" &&
+        typeof parsed.token === "string" &&
+        parsed.token === protocolToken &&
+        typeof parsed.failure_kind === "string"
+      ) {
+        return parsed;
+      }
+    } catch {
+      // Ignore malformed or unauthenticated lines.
+    }
+  }
+  return null;
+}
+
+function stripProtocolLines(stderr: string): string {
+  return stderr
+    .split(/\r?\n/)
+    .filter((ln) => !ln.startsWith(STAGE_ERROR_PROTOCOL_PREFIX))
+    .join("\n")
+    .trim();
+}
+
 async function runPythonStage(
   stage: "triage" | "reproduce" | "repair" | "verify",
   payload: JsonObject,
@@ -143,9 +214,11 @@ async function runPythonStage(
   const cwd = resolveNoxxRoot();
   const pythonBin = resolvePythonBin(cwd);
   const timeoutMs = resolvePayloadTimeoutMs(payload, defaultTimeoutMs);
+  const protocolToken = randomUUID();
 
   return new Promise((resolve, reject) => {
     const childEnv: NodeJS.ProcessEnv = { ...process.env };
+    childEnv.NOXX_STAGE_PROTOCOL_TOKEN = protocolToken;
     if (!childEnv.PYTHONPATH) {
       const srcDir = path.join(cwd, "src");
       if (existsSync(srcDir)) {
@@ -215,9 +288,42 @@ async function runPythonStage(
       settled = true;
       cleanup();
       if (code !== 0) {
+        const authErr = parseAuthenticatedStageError(stderr, protocolToken);
+        const exitCodeNum = code ?? -1;
+        const cleanStderr = stripProtocolLines(stderr);
+        const cleanDetail = authErr?.message || cleanStderr || stdout.trim();
+        let failureKind = "";
+        if (exitCodeNum === 2) {
+          failureKind = "fatal_sandbox_error";
+        } else if (exitCodeNum === 3) {
+          failureKind = "worktree_state_error";
+        } else if (exitCodeNum === 4) {
+          failureKind = "execution_failure";
+        } else if (authErr?.failure_kind && NON_RETRYABLE_FAILURE_KINDS.has(authErr.failure_kind)) {
+          failureKind = authErr.failure_kind;
+        }
+
+        if (NON_RETRYABLE_EXIT_CODES.has(exitCodeNum) || (failureKind && NON_RETRYABLE_FAILURE_KINDS.has(failureKind))) {
+          const effectiveKind = failureKind || "execution_failure";
+          const envelope = JSON.stringify({
+            exit_code: exitCodeNum,
+            error_type: authErr?.error_type || "StageError",
+            failure_kind: effectiveKind,
+            message: cleanDetail,
+          });
+          reject(
+            new NonRetryableStageError(
+              `Stage ${stage} exited with non-retryable code ${exitCodeNum}: ${cleanDetail}\n${STAGE_ERROR_PROTOCOL_PREFIX}${envelope}`,
+              exitCodeNum,
+              effectiveKind,
+            ),
+          );
+          return;
+        }
+
         reject(
           new Error(
-            `Stage ${stage} exited with code ${code}: ${stderr.trim() || stdout.trim()}`,
+            `Stage ${stage} exited with code ${code}: ${cleanStderr || stdout.trim()}`,
           ),
         );
         return;
@@ -289,7 +395,7 @@ export const issuePipelineWorkflow = defineWorkflow({
         runId: "{{input.runId}}",
         timeoutMs: "{{input.stageTimeoutMs}}",
       },
-      retry: { maxAttempts: 2, backoffMs: 1000, backoffFactor: 2 },
+      retry: { maxAttempts: 2, backoffMs: 1000, backoffFactor: 2, retryOn: shouldRetryStageError },
       config: { timeout: WORKFLOW_STEP_TIMEOUT_CEILING_MS },
     }),
     toolStep("reproduce", reproduceTool, {
@@ -299,7 +405,7 @@ export const issuePipelineWorkflow = defineWorkflow({
         runId: "{{input.runId}}",
         timeoutMs: "{{input.stageTimeoutMs}}",
       },
-      retry: { maxAttempts: 2, backoffMs: 1000, backoffFactor: 2 },
+      retry: { maxAttempts: 2, backoffMs: 1000, backoffFactor: 2, retryOn: shouldRetryStageError },
       config: { timeout: WORKFLOW_STEP_TIMEOUT_CEILING_MS },
     }),
     toolStep("repair", repairTool, {
@@ -309,7 +415,7 @@ export const issuePipelineWorkflow = defineWorkflow({
         runId: "{{input.runId}}",
         timeoutMs: "{{input.repairTimeoutMs}}",
       },
-      retry: { maxAttempts: 1, backoffMs: 1000, backoffFactor: 1 },
+      retry: { maxAttempts: 1, backoffMs: 1000, backoffFactor: 1, retryOn: shouldRetryStageError },
       config: { timeout: WORKFLOW_STEP_TIMEOUT_CEILING_MS },
     }),
     toolStep("verify", verifyTool, {
@@ -319,7 +425,7 @@ export const issuePipelineWorkflow = defineWorkflow({
         runId: "{{input.runId}}",
         timeoutMs: "{{input.stageTimeoutMs}}",
       },
-      retry: { maxAttempts: 1, backoffMs: 1000, backoffFactor: 1 },
+      retry: { maxAttempts: 1, backoffMs: 1000, backoffFactor: 1, retryOn: shouldRetryStageError },
       config: { timeout: WORKFLOW_STEP_TIMEOUT_CEILING_MS },
     }),
     outputStep("final", {
