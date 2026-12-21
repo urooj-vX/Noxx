@@ -1,0 +1,62 @@
+#!/usr/bin/python3 -I -B
+"""noxx-vmd PRODUCTION entry point (installed as <prefix>/noxx-vmd, run by launchd as _noxxvm).
+
+Imports the daemon EXCLUSIVELY from the root-owned library directory <prefix>/lib installed next to this
+file. There is deliberately no fallback to a source checkout or to any other path. Before importing, the
+launcher refuses to start unless this file, <prefix>, <prefix>/lib and every directory and file under
+<prefix>/lib/noxx are: owned by root (uid 0), not group- or world-writable, and not symlinks. `-I` keeps
+PYTHON* environment variables, the user site directory and the current directory out of sys.path; the
+script directory that Python adds as sys.path[0] is replaced by the verified library directory.
+
+Development runs on a developer machine do NOT use this file (see PHASE_5 guide: dev entry is explicit
+`python3 -I -B -c ...` with `--dev-same-user`).
+"""
+import os
+import stat
+import sys
+
+sys.dont_write_bytecode = True
+
+
+def _refuse(msg):
+    sys.stderr.write("noxx-vmd launcher refuses to start: " + msg + "\n")
+    sys.exit(78)  # EX_CONFIG
+
+
+def _check(path, want_dir):
+    try:
+        st = os.lstat(path)
+    except OSError as e:
+        _refuse("%s: %s" % (path, e.strerror))
+    if stat.S_ISLNK(st.st_mode):
+        _refuse("%s is a symlink" % path)
+    if want_dir and not stat.S_ISDIR(st.st_mode) or not want_dir and not stat.S_ISREG(st.st_mode):
+        _refuse("%s has the wrong file type" % path)
+    if st.st_uid != 0:
+        _refuse("%s is not owned by root" % path)
+    if st.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+        _refuse("%s is group- or world-writable" % path)
+
+
+if any(a == "--dev-same-user" or a.startswith("--dev-same-user=") for a in sys.argv[1:]):
+    _refuse("--dev-same-user is a development option and is not accepted by the production launcher")
+
+me = os.path.abspath(__file__)
+prefix = os.path.dirname(me)
+lib = os.path.join(prefix, "lib")
+_check(me, False)
+_check(prefix, True)
+_check(lib, True)
+_check(os.path.join(lib, "noxx"), True)
+for root, dirs, files in os.walk(os.path.join(lib, "noxx"), followlinks=False):
+    for d in dirs:
+        _check(os.path.join(root, d), True)
+    for f in files:
+        _check(os.path.join(root, f), False)
+
+sys.path[0] = lib  # replaces the script directory; nothing else from outside the stdlib is added
+from noxx.vm.service import main  # noqa: E402
+
+if not os.path.abspath(sys.modules["noxx"].__file__).startswith(lib + os.sep):
+    _refuse("noxx was not imported from the installed library directory")
+sys.exit(main())
