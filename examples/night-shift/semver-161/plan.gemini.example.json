@@ -1,0 +1,52 @@
+{
+  "v": 1,
+  "queue_id": "ns-semver-161-gemini",
+  "repo": {
+    "github": "rbarrois/python-semanticversion",
+    "commit": "2cbbee3154d9011cee873ae3a020cd17c669f6df"
+  },
+  "issues": [
+    {
+      "number": 161,
+      "reproducer": "tests/test_noxx_issue_161.py",
+      "expected_failure": "AssertionError: ValueError not raised",
+      "tests": [
+        "python3",
+        "-B",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-t",
+        "."
+      ],
+      "protected": [
+        "tests/",
+        "semantic_version-2.10.1.dev0.dist-info/"
+      ],
+      "harness_files": {
+        "tests/test_noxx_issue_161.py": "harness/test_noxx_issue_161.py",
+        "semantic_version-2.10.1.dev0.dist-info/METADATA": "harness/semantic_version-2.10.1.dev0.dist-info/METADATA"
+      }
+    }
+  ],
+  "provider": {
+    "mode": "gemini",
+    "model": "gemini-3.8-flash",
+    "key_file": "~/.noxx-secrets/gemini.key",
+    "quota_file": "~/.noxx-dev/provider-quota/gemini.json",
+    "daily_limit": 20,
+    "free_tier_no_billing_confirmed": false,
+    "_note": "PREPARED, NOT AUTHORIZED: no Gemini request has been sent. Set free_tier_no_billing_confirmed to true only after confirming the key's Google Cloud project has no billing account linked, and only once Gemini inference is explicitly authorized."
+  },
+  "budget": {
+    "max_requests": 20,
+    "max_input_tokens": 400000,
+    "max_output_tokens": 80000
+  },
+  "repair_seconds": 1200,
+  "max_repair_attempts": 1,
+  "stage_timeout_ms": 900000,
+  "repair_timeout_ms": 1800000
+}

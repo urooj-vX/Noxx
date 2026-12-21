@@ -16,6 +16,19 @@ from noxx.sonarqube import SonarQubeClient
 from noxx.state import CheckpointStore
 from noxx.tirion_runner import TirionCliRunner
 
+# Phase 8: the canonical execution path is `noxx night-shift` (real Omega orchestrating disposable VMs; Tirion
+# only inside a guest). The legacy host pipeline (`run-one`, `run-queue`, `resume`) ran target code on the host
+# under sandbox-exec and could never run Tirion (it is refused on the host), so it is disabled. This flag exists
+# only for in-process tests of the legacy fixtures; it is deliberately not reachable from noxx.toml, the
+# environment or the command line.
+_LEGACY_HOST_PIPELINE_FOR_TESTS = False
+LEGACY_COMMANDS = ("run-one", "run-queue", "resume")
+LEGACY_REFUSAL = (
+    "noxx: '{cmd}' ran the retired host-side pipeline and is disabled. Untrusted code and Tirion run only in "
+    "disposable VMs orchestrated by Omega: use `noxx night-shift --plan PLAN.json --state-dir DIR` "
+    "(see PHASE_8_REAL_WORLD_INTEGRATION_REPORT.md)."
+)
+
 
 def _build_pipeline(
     cfg: NoxxConfig,
@@ -78,6 +91,9 @@ def main(argv: list[str] | None = None) -> int:
         if cmd_name == "run-one":
             p.add_argument("--issue", type=int, required=True, help="GitHub issue number")
 
+    ns = sub.add_parser("night-shift", help="Canonical: run an issue queue through Omega + disposable VMs")
+    ns.add_argument("night_args", nargs=argparse.REMAINDER, help="arguments for python -m noxx.vm.night_shift")
+
     # Phase 1 U1 (Phase 0D M3): the only way an executable bit can be accepted from repair output.
     ap = sub.add_parser("approve-exec", help="Approve one executable entry for one issue, baseline and blob")
     ap.add_argument("--config", type=Path, default=Path("noxx.toml"), help="Path to noxx.toml")
@@ -87,6 +103,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--blob", required=True, help="40-hex git blob SHA of the exact approved content")
 
     args = parser.parse_args(argv)
+    if args.command == "night-shift":
+        from noxx.vm.night_shift import main as night_shift_main
+        return night_shift_main(args.night_args)
+    if args.command in LEGACY_COMMANDS and _LEGACY_HOST_PIPELINE_FOR_TESTS is not True:
+        print(LEGACY_REFUSAL.format(cmd=args.command), file=sys.stderr)
+        return 2
     cfg = load_config(args.config)
     if args.command == "approve-exec":
         CheckpointStore(cfg.state_db_path).record_exec_bit_approval(

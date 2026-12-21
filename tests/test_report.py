@@ -166,6 +166,9 @@ class MorningReportTests(unittest.TestCase):
             self.assertIn("`reproduced only`", text)
 
     def test_cli_preserves_primary_exceptions_over_report_or_db_failures(self) -> None:
+        _legacy = __import__('unittest.mock', fromlist=['patch']).patch.object(__import__('noxx.cli', fromlist=['cli']), "_LEGACY_HOST_PIPELINE_FOR_TESTS", True)  # Phase 8: explicit legacy-fixture opt-in
+        _legacy.start()
+        self.addCleanup(_legacy.stop)
         import io
         import sqlite3
         import sys

@@ -734,6 +734,9 @@ class QueueSafetyRemediationTests(unittest.TestCase):
             self.assertFalse(v_no_base.baseline_full_suite_comparable)
 
     def test_config_and_cli_fail_closed_on_queue_truncation_or_count_mismatch(self) -> None:
+        _legacy = patch.object(__import__('noxx.cli', fromlist=['cli']), "_LEGACY_HOST_PIPELINE_FOR_TESTS", True)  # Phase 8: explicit legacy-fixture opt-in
+        _legacy.start()
+        self.addCleanup(_legacy.stop)
         # Deterministic queue configuration (the two-issue live-queue shape: max_issues = expected_queue_size = 2,
         # an issue-scoped test command for #3). Written per test so it never depends on a local noxx.toml.
         with tempfile.TemporaryDirectory() as tmp0:
@@ -992,6 +995,9 @@ class QueueSafetyRemediationTests(unittest.TestCase):
             self.assertEqual(store.list_checkpoints("run-atomic"), [])
 
     def test_duplicate_rejection_atomic_run_pagination_ordering_and_stage_cli_preflight(self) -> None:
+        _legacy = patch.object(__import__('noxx.cli', fromlist=['cli']), "_LEGACY_HOST_PIPELINE_FOR_TESTS", True)  # Phase 8: explicit legacy-fixture opt-in
+        _legacy.start()
+        self.addCleanup(_legacy.stop)
         from noxx import stage_cli
         from noxx.github_client import GhCliClient
 

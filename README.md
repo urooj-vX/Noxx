@@ -4,9 +4,10 @@
 It started as a Night Shift hackathon project.
 
 > **Status: development prototype, not production-ready.** Untrusted repository code is meant to run only
-> inside disposable Linux VMs. The VM backend exists and is tested on a developer Mac, but the dedicated
-> service account is not installed, real Tirion has never run in a VM, the LLM path is a mock, and no
-> independent security review has been done. See [Status](#status) and
+> inside disposable Linux VMs. The VM backend exists and is tested on a developer Mac. Since Phase 6 the
+> signature-verified Linux Tirion runs inside the VM and reaches a model only through a restricted host
+> broker; real-provider repair is implemented but has not yet been executed (it needs a free API key). The
+> dedicated service account is not installed and no independent security review has been done. See [Status](#status) and
 > [docs/security/PHASE_5_EXTERNAL_REVIEW_GUIDE.md](docs/security/PHASE_5_EXTERNAL_REVIEW_GUIDE.md).
 
 For each open issue in a target repository, Noxx runs a durable four-role workflow and records exactly one outcome:
@@ -27,6 +28,7 @@ Noxx never merges. When an issue is verified, it opens a **draft PR** on your fo
 | Host hardening: Seatbelt sandbox with single-process containment; credential isolation (owner-only token files); path policy and bounded artifact import; test-oracle integrity; immutable verification manifest bound to commit and push; PR provenance and lock-protected publication; bounded parsers for tool output | **Implemented and tested**, including adversarial regression suites |
 | Tirion on the host | **Refused by design** (`TIRION_UNAVAILABLE_ON_HOST`). `[tirion] host_execution` defaults to `"refuse"`; `"test-double"` exists only for in-process tests and cannot be loaded from `noxx.toml` |
 | Disposable VM backend (`src/noxx/vm/`, `vm/`): Virtualization.framework launcher, pinned Alpine guest, peer-checked result broker, ledger recovery, strict VM admission control | **Implemented and tested on real VMs** (Apple silicon, developer account). Boundary, broker, lifecycle and supply-chain attacks are scripted under `scripts/` |
+| Real Tirion in the VM (Phase 6): signature-verified Tirion v0.5.0.983 in the pinned guest-v5 image; guest loopback relay; restricted host provider broker (one HTTPS host, one Chat Completions path, strict body allowlist, pinned `:free` model, request/token/daily budgets, owner-only key file); `TirionPipeline` (repair in guest-v5, verification in guest-v4) | **Implemented and tested with a fake provider**, including real Tirion tool use inside the VM. **Real model inference not yet run**. The SonarQube gate is recorded as INCOMPLETE for VM candidates, so a locally verified fix is reported as "reproduced only" |
 | Mock LLM broker, guest repair adapter, mock end-to-end pipeline | **Mock-only.** A deterministic model, no external service, no credentials. It demonstrates the protocol and the rule that verification stays authoritative; it is **not** autonomous repair |
 | `noxx-vmd` service daemon and the `_noxxvm` launchd deployment (`deploy/macos/`) | **Implemented; deployment prepared but not installed.** Tested only in same-user development mode, which is not equivalent to the intended deployment |
 | Orchestrator routed through the VM backend for live runs | **Not done.** Live runs still use the host Seatbelt path, and repair is refused because Tirion cannot run on the host |
@@ -34,7 +36,7 @@ Noxx never merges. When an issue is verified, it opens a **draft PR** on your fo
 **Outstanding production security requirements:**
 1. Install and verify the `_noxxvm` service account and LaunchDaemon on a disposable machine.
 2. Get an independent security review (use the external review guide).
-3. Download and verify the signed Linux ARM64 Tirion build, then pin and run it in the guest with a credential-free provider relay.
+3. Run and evidence a real-provider repair (Phase 6 code is ready; needs a free OpenRouter key), and add a SonarQube gate for VM candidates.
 4. Route the orchestrator's reproduce, repair and verify stages through the VM service.
 5. Make the launcher build reproducible, or decide on a binary pinning policy.
 
@@ -163,15 +165,28 @@ Then set `enabled = true` under `[omega]` in `noxx.toml`.
 
 ## Run commands
 
+There is one execution path: **`noxx night-shift`**. Real Omega (`omega serve`, the `noxx-vm-issue-pipeline`
+workflow) orchestrates triage, reproduce, repair and verify. Every stage that runs repository code or Tirion
+runs in a disposable VM.
+
 ```bash
-noxx run-one   --config noxx.toml --issue 123
-noxx run-queue --config noxx.toml
-noxx resume    --config noxx.toml [--run-id 20261217T220000Z]
-noxx report    --config noxx.toml
+noxx night-shift run    --plan PLAN.json --state-dir DIR   # start; re-run the same command after any crash
+noxx night-shift status --state-dir DIR
+noxx night-shift authorize-replay --state-dir DIR --issue N --attempt K --by NAME --reason TEXT
+noxx night-shift report --state-dir DIR                    # DIR/morning-report.md and .json
 ```
 
-Until the orchestrator runs through the VM backend, a live run can reproduce issues but cannot repair them,
-because Tirion is refused on the host.
+`run` is idempotent. It re-attaches to the same Omega store and continues interrupted runs. It never repeats
+finished stages. It never replays a repair attempt whose outcome is uncertain unless that replay has been
+authorized. The timestamped log is `DIR/night-shift.log` (also `DIR/events.jsonl`).
+
+For a worked plan, see `examples/night-shift/semver-161/plan.example.json`: a real GitHub issue with an
+operator-written reproducer and `provider.mode = "disabled"`. Inference is never mocked silently: a plan must
+name `disabled`, `fixture` (a deterministic test fixture, only in plans marked `"fixture": true` or for tests)
+or `openrouter`.
+
+The legacy host pipeline commands (`run-one`, `run-queue`, `resume`) are **disabled**. They exit 2 and point
+here. `noxx report --config noxx.toml` and `approve-exec` remain.
 
 ---
 
@@ -196,3 +211,28 @@ NOXX_HOSTILE_VM_DIR=<hostile scratch VM dir> /bin/sh scripts/phase5_regression.s
 ```
 
 The hostile image used by the Phase 3 attack scripts is described in `scripts/phase3_attacks/README.md`.
+
+### Real Tirion in the VM (Phase 6)
+
+Build the Tirion guest image. The fetcher verifies the release with GnuPG **and** a stdlib OpenPGP verifier
+against `src/noxx/vm/tirion_pins.json`; nothing is executed on the host:
+
+```bash
+python3 -I scripts/vm_fetch_alpine.py $NOXX_VM_DIR/images/alpine-3.25-v5 --with git
+python3 -I scripts/vm_fetch_tirion.py $NOXX_VM_DIR/tirion-v0.5.0.983          # needs gpg (brew install gnupg)
+python3 -I scripts/vm_build_image.py $NOXX_VM_DIR/images/alpine-3.25-v5 $NOXX_VM_DIR/images/guest-v5 \
+    --tirion $NOXX_VM_DIR/tirion-v0.5.0.983                                    # must match src/noxx/vm/pins-tirion.json
+```
+
+The free model key never enters the repository, the environment, the command line or the guest. Create a key
+at https://openrouter.ai/keys (set a credit limit of 0), then store it in an owner-only file **outside** the repository:
+
+```bash
+mkdir -p -m 700 ~/.config/noxx
+( umask 077; read -rs -p "OpenRouter key: " K; printf '%s\n' "$K" > ~/.config/noxx/openrouter.key; unset K ); echo
+python3 -I -B scripts/phase6_real_repair.py --key-file ~/.config/noxx/openrouter.key \
+    --model z-ai/glm-5.3:free --out "$TMPDIR/noxx-p6-real"                     # dry run: checks only, sends nothing
+```
+
+Add `--i-understand-this-sends-real-requests` for the one real attempt. Each run is capped at 20 requests by
+default, and a host-wide quota allows 45 of OpenRouter's 50 free requests per day.
