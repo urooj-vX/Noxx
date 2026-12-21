@@ -53,7 +53,7 @@ class TriageRole:
 
 
 def _extract_repro_hint(text: str) -> str:
-    blocks = re.findall(r"```(?:python|py)?\s*\n(.*?)```", text, flags=re.DOTALL | re.IGNORECASE)
+    blocks = re.findall(r"```(?:python|py)?[ \t]*\n(?:[ \t]*\n)*+(.*?)```", text, flags=re.DOTALL | re.IGNORECASE)
     if blocks:
         return blocks[0].strip()
     return text[:1000].strip()

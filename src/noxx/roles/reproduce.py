@@ -34,8 +34,8 @@ from noxx.reproducer_guard import ReproducerGuard
 from noxx.sandbox import ExecutionProfile, SandboxResult, SandboxRunner
 from noxx.test_integrity import baseline_protected_tree_digest, worktree_protected_tree_digest
 
-_PY_FENCE_RE = re.compile(r"```(?:python|py)\s*\n(.*?)```", flags=re.DOTALL | re.IGNORECASE)
-_DOCTEST_LINE_RE = re.compile(r"^\s*>>>\s+(.+?)\s*$")
+_PY_FENCE_RE = re.compile(r"```(?:python|py)[ \t]*\n(?:[ \t]*\n)*+(.*?)```", flags=re.DOTALL | re.IGNORECASE)
+_DOCTEST_LINE_RE = re.compile(r"^\s*>>>\s+(\S(?:.*\S)?)\s*$")
 _BUILTIN_NAMES = frozenset(dir(builtins))
 _EXC_LINE_RE = re.compile(
     r"(?m)(?:^(?:E\s+)?|(?:FAILED|ERROR)\s+\S+\s+-\s+)(?:[\w.]+\.)?"

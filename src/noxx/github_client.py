@@ -791,10 +791,8 @@ class GhCliClient:
                 "list",
                 "--repo",
                 self.fork_repo,
-                "--head",
-                head_branch,
-                "--base",
-                base_branch,
+                f"--head={head_branch}",
+                f"--base={base_branch}",
                 "--state",
                 "open",
                 "--limit",
@@ -864,14 +862,12 @@ class GhCliClient:
                 "--repo",
                 self.fork_repo,
                 "--draft",
-                "--base",
-                base_branch,
-                "--head",
-                head_branch,
-                "--title",
-                title,
-                "--body",
-                body,
+                # `--flag=value`: each value is bound to its flag, so text that came from a model (title, body)
+                # can never be read as a separate option, whatever it starts with (SonarQube Cloud S8705).
+                f"--base={base_branch}",
+                f"--head={head_branch}",
+                f"--title={title}",
+                f"--body={body}",
             ]
         )
         return output.strip().splitlines()[-1] if output.strip() else ""

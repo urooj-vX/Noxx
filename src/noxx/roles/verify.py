@@ -18,7 +18,7 @@ from noxx.roles.isolated_gates import run_isolated_gates
 from noxx.sandbox import ExecutionProfile, SandboxRunner
 from noxx.sonarqube import SonarGateChecker
 
-_UNITTEST_FAIL_RE = re.compile(r"(?m)^(?:FAIL|ERROR):\s+(.+?)\s*$")
+_UNITTEST_FAIL_RE = re.compile(r"(?m)^(?:FAIL|ERROR):[ \t]+(\S(?:[^\n]*\S)?)[ \t]*$")
 _PYTEST_FAIL_RE = re.compile(r"(?m)^(?:FAILED|ERROR)\s+(?!\()(\S+)")
 _ISSUE_BRANCH_NUM_RE = re.compile(r"^noxx/issue-(\d+)(?:-|$)")
 _ZERO_TESTS_RE = re.compile(r"\b(?:Ran 0 tests|collected 0 items|NO TESTS RAN)\b")
