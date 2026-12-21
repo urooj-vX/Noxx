@@ -27,6 +27,8 @@ runtime/
 
 # Additional generated files
 .coverage
+.coverage.*
+coverage.xml
 htmlcov/
 
 # Local engineering audit reports (repository root only; docs/ is published)

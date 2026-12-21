@@ -25,10 +25,15 @@ noxx = "noxx.cli:main"
 where = ["src"]
 
 [tool.coverage.run]
-# Line coverage of the Noxx package for SonarQube Cloud (CI): relative paths so the report maps onto the repo.
-source = ["src/noxx"]
+# Coverage for SonarQube Cloud (CI). Every Python directory Sonar analyses is measured, including the operator
+# scripts and the guest-side code, so nothing analysed is silently left out of the coverage figure.
+# `patch = ["subprocess"]` also measures Python subprocesses the tests start (stage runners, scripts) as long as
+# they inherit the environment; a test that deliberately starts a child with an empty environment is not measured.
+source = ["src/noxx", "scripts", "vm"]
 relative_files = true
 branch = true
+parallel = true
+patch = ["subprocess"]
 
 [tool.coverage.xml]
 output = "coverage.xml"
