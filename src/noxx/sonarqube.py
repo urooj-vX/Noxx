@@ -36,8 +36,13 @@ _ISOLATED_SONAR_GITCONFIG = (
 
 def _with_jvm_user_home(existing: str, home_dir: Path) -> str:
     """Ensure `-Duser.home=<home_dir>` is the effective JVM user.home flag."""
-    tokens = [tok for tok in existing.split() if not tok.startswith("-Duser.home=")]
+    tokens = [tok for tok in existing.split()
+              if not tok.startswith(("-Duser.home=", "-Djava.net.preferIPv4Stack="))]
     tokens.append(f"-Duser.home={home_dir}")
+    # Phase 8.1: the JVM otherwise connects through IPv6 dual-stack sockets (::ffff:127.0.0.1), which the
+    # Seatbelt rule `(remote ip "localhost:<port>")` does not match, so a local server was unreachable (EPERM).
+    # Forcing IPv4 keeps the loopback-only rule exactly as strict as before.
+    tokens.append("-Djava.net.preferIPv4Stack=true")
     return " ".join(tokens)
 
 
@@ -202,8 +207,16 @@ class SonarQubeClient:
             details=f"Authenticated against {self.config.host_url} (region={self.effective_region or 'default'}).",
         )
 
-    def check_quality_gate(self, *, worktree_dir: Path, branch_name: str) -> SonarResult:
-        """Analyze `worktree_dir` under OS isolation and require Quality Gate `status == OK`."""
+    def check_quality_gate(self, *, worktree_dir: Path, branch_name: str, scm_revision: str = "",
+                           project_version: str = "") -> SonarResult:
+        """Analyze `worktree_dir` under OS isolation and require Quality Gate `status == OK`.
+
+        `scm_revision` (Phase 8): a full 40-hex commit the directory was materialized from (no `.git`).
+        The scanner records it as the analysis revision, and the result is only accepted when the
+        Compute Engine task reports exactly that revision back."""
+        if scm_revision and not _HEX40_RE.match(scm_revision):
+            return SonarResult(executed=False, passed=False, status="REVISION_INVALID",
+                               details=f"scm_revision {scm_revision!r} is not a full 40-hex commit id.")
         if not self.config.enabled:
             return SonarResult(
                 executed=False,
@@ -267,6 +280,10 @@ class SonarQubeClient:
             scanner_cmd.append(f"-Dsonar.organization={self.config.organization}")
         if self.config.use_branch_analysis and branch_name:
             scanner_cmd.append(f"-Dsonar.branch.name={branch_name}")
+        if scm_revision:
+            scanner_cmd += [f"-Dsonar.scm.revision={scm_revision}", "-Dsonar.scm.disabled=true"]
+        if project_version:
+            scanner_cmd.append(f"-Dsonar.projectVersion={project_version}")
 
         ext_meta = _external_git_meta_dir(worktree_dir)
         if ext_meta is not None:
@@ -430,6 +447,24 @@ class SonarQubeClient:
                 server_url=self.config.host_url.rstrip("/"),
                 revision=ce_revision,
             )
+        if scm_revision and not ce_revision and resolved_aid:
+            # SonarQube Server records the revision on the analysis, not on the CE task: read it from the
+            # analysis that THIS scan's CE task produced (looked up by its id, never "the latest").
+            ce_revision = self._analysis_revision(resolved_aid, token=token)
+        if scm_revision and ce_revision != scm_revision:
+            return SonarResult(
+                executed=True,
+                passed=False,
+                status="REVISION_MISMATCH",
+                sonar_status="REVISION_MISMATCH",
+                details=(f"CE task {ce_task_id} analysed revision {ce_revision or '(none reported)'!r}, "
+                         f"not the requested {scm_revision!r}; refusing to bind its Quality Gate."),
+                ce_task_id=ce_task_id,
+                analysis_id=resolved_aid,
+                project_key=self.config.project_key,
+                server_url=self.config.host_url.rstrip("/"),
+                revision=ce_revision,
+            )
         analysis_id = resolved_aid
 
         api_result = self._fetch_project_status(
@@ -484,6 +519,12 @@ class SonarQubeClient:
                     project_key=api_result.project_key,
                     server_url=api_result.server_url,
                 )
+        if scm_revision:
+            # Phase 8.1: every result that came from THIS scan's analysis carries that analysis' identity and the
+            # verified revision, whether the gate passed or failed (a failed gate is a bound, real outcome).
+            import dataclasses
+            api_result = dataclasses.replace(api_result, analysis_id=api_result.analysis_id or analysis_id,
+                                             ce_task_id=api_result.ce_task_id or ce_task_id, revision=ce_revision)
         return api_result
 
     @staticmethod
@@ -703,6 +744,15 @@ class SonarQubeClient:
             )
         return api_result
 
+    def _analysis_revision(self, analysis_id: str, *, token: str) -> str:
+        data, _ = self._api_get_json("/api/project_analyses/search",
+                                     {"project": self.config.project_key, "ps": "100"}, token=token)
+        for a in (data or {}).get("analyses") or []:
+            if isinstance(a, dict) and a.get("key") == analysis_id:
+                rev = str(a.get("revision") or "").strip()
+                return rev if _HEX40_RE.match(rev) else ""
+        return ""
+
     def _api_get_json(self, path: str, query: dict[str, str], *, token: str) -> tuple[dict[str, Any] | None, int | None]:
         url = f"{self.config.host_url.rstrip('/')}{path}"
         if query:
@@ -878,7 +928,7 @@ def _parse_java_properties(text: str) -> list[tuple[str, str]]:
             logical += line[:-1]
             continue
         logical += line
-        match = re.match(r"^([^=:\s]+)\s*[=:\s]\s*(.*)$", logical)
+        match = re.match(r"^([^=:\s]+)(?:\s*[=:]\s*|\s+)(.*)$", logical)
         if match:
             entries.append((match.group(1).strip(), match.group(2).strip()))
         logical = ""

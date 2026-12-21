@@ -657,7 +657,9 @@ class SonarQubeClientTests(unittest.TestCase):
             self.assertNotIn("/Users/host_leak", captured["opts"])
             self.assertIn(f"-Duser.home={expected_home}", captured["java_opts"])
             self.assertNotIn("/Users/host_leak", captured["java_opts"])
-            self.assertIn(f"-Dsonar.scanner.javaOpts=-Xmx1g -Duser.home={expected_home}", captured["argv"])
+            # Phase 8.1: the scanner JVM is pinned to IPv4 so the loopback-only Seatbelt rule matches its socket.
+            self.assertIn(f"-Dsonar.scanner.javaOpts=-Xmx1g -Duser.home={expected_home} -Djava.net.preferIPv4Stack=true",
+                          captured["argv"])
 
     def test_zero_exit_scanner_cannot_infer_ok_when_quality_gate_missing_or_malformed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
