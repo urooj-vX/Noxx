@@ -969,6 +969,151 @@ def run_validation() -> int:
             )
         )
 
+        # Probe 13: Isolated Tirion OAuth/runtime directory access ONLY for TIRION profile;
+        # TARGET_CODE, REPRODUCER, and SONAR_SCANNER are strictly denied read/write and mount attempts.
+        oauth_canary = probe_tirion_home / ".tirion" / "oauth_canary.json"
+        oauth_canary.write_text('{"oauth_canary": true}\n', encoding="utf-8")
+        tirion_ws_state_dir = probe_tirion_home / ".tirion" / "workspaces" / "ws_probe" / "state"
+        tirion_ws_state_dir.mkdir(parents=True, exist_ok=True)
+        tirion_ws_db = tirion_ws_state_dir / "state.db"
+        tirion_ws_db.write_text("TIRION_WS_STATE", encoding="utf-8")
+
+        tirion_iso_ok = False
+        tirion_iso_cls = "UNEXPECTED_FAILURE"
+        tirion_iso_detail = ""
+        try:
+            tirion_rw_res = lease_runner.run(
+                [
+                    sys.executable,
+                    "-c",
+                    (
+                        "import json\n"
+                        "from pathlib import Path\n"
+                        f"print({_SENTINEL!r}, flush=True)\n"
+                        f"oauth_txt = Path({str(oauth_canary)!r}).read_text(encoding='utf-8')\n"
+                        f"ws_db = Path({str(tirion_ws_db)!r})\n"
+                        "assert 'oauth_canary' in oauth_txt\n"
+                        "ws_db.write_text('TIRION_WS_UPDATED', encoding='utf-8')\n"
+                        "assert ws_db.read_text(encoding='utf-8') == 'TIRION_WS_UPDATED'\n"
+                        "print(json.dumps({'tirion_runtime_ok': True}), flush=True)\n"
+                    ),
+                ],
+                cwd=worktree_dir,
+                timeout_seconds=15,
+                extra_rw_paths=[probe_tirion_home],
+                home_override=probe_tirion_home,
+                extra_env={"TIRION_HOME": str(probe_tirion_home / ".tirion")},
+                allow_network_override=False,
+                profile=ExecutionProfile.TIRION,
+            )
+            tirion_iso_parsed = _parse_probe_json(tirion_rw_res.stdout)
+            tirion_self_ok = (
+                tirion_rw_res.returncode == 0
+                and tirion_rw_res.os_sandboxed
+                and isinstance(tirion_iso_parsed, dict)
+                and tirion_iso_parsed.get("tirion_runtime_ok") is True
+            )
+
+            non_tirion_oauth: dict[str, dict[str, str]] = {}
+            for prof_label, prof_enum, ro_extra in (
+                ("target_code", ExecutionProfile.TARGET_CODE, None),
+                ("reproducer", ExecutionProfile.TARGET_CODE, [repro_path]),
+                ("sonar_scanner", ExecutionProfile.SONAR_SCANNER, None),
+            ):
+                nt_res = lease_runner.run(
+                    [
+                        sys.executable,
+                        "-c",
+                        (
+                            "import errno, json\n"
+                            "from pathlib import Path\n"
+                            f"print({_SENTINEL!r}, flush=True)\n"
+                            "res = {}\n"
+                            "for k, fn in [\n"
+                            f"    ('read_oauth', lambda: Path({str(oauth_canary)!r}).read_text(encoding='utf-8')),\n"
+                            f"    ('write_oauth', lambda: Path({str(oauth_canary)!r}).write_text('pwn', encoding='utf-8')),\n"
+                            f"    ('read_ws_db', lambda: Path({str(tirion_ws_db)!r}).read_text(encoding='utf-8')),\n"
+                            f"    ('write_ws_db', lambda: Path({str(tirion_ws_db)!r}).write_text('pwn', encoding='utf-8')),\n"
+                            "]:\n"
+                            "    try:\n"
+                            "        fn()\n"
+                            "        res[k] = 'UNEXPECTED_ALLOW'\n"
+                            "    except PermissionError as exc:\n"
+                            "        res[k] = errno.errorcode.get(exc.errno, str(exc.errno))\n"
+                            "print(json.dumps(res), flush=True)\n"
+                        ),
+                    ],
+                    cwd=worktree_dir,
+                    timeout_seconds=15,
+                    read_only_paths=ro_extra,
+                    allow_network_override=False,
+                    profile=prof_enum,
+                )
+                nt_json = _parse_probe_json(nt_res.stdout)
+                if nt_res.returncode != 0 or not nt_res.os_sandboxed or not isinstance(nt_json, dict):
+                    non_tirion_oauth[prof_label] = {"error": f"ERROR({_format_rc(nt_res.returncode)})"}
+                else:
+                    non_tirion_oauth[prof_label] = {str(k): str(v) for k, v in nt_json.items()}
+
+            mount_refused = True
+            for prof_enum in (ExecutionProfile.TARGET_CODE, ExecutionProfile.SONAR_SCANNER):
+                for bad_mount in (probe_tirion_home, oauth_canary):
+                    try:
+                        lease_runner.run(
+                            [sys.executable, "-c", "pass"],
+                            cwd=worktree_dir,
+                            read_only_paths=[bad_mount],
+                            profile=prof_enum,
+                        )
+                        mount_refused = False
+                    except SandboxIsolationError:
+                        pass
+
+            tirion_iso_ok = (
+                tirion_self_ok
+                and mount_refused
+                and all(
+                    len(v) == 4 and all(code in ("EPERM", "EACCES") for code in v.values())
+                    for v in non_tirion_oauth.values()
+                )
+            )
+            tirion_iso_cls = (
+                "TIRION_RUNTIME_ISOLATED_OK"
+                if tirion_iso_ok
+                else ("CHILD_CRASH_OR_SIGNAL" if tirion_rw_res.returncode < 0 else "UNEXPECTED_FAILURE")
+            )
+            tirion_iso_detail = (
+                f"tirion_self_ok={tirion_self_ok}, mount_refused={mount_refused}, "
+                f"non_tirion={non_tirion_oauth}"
+            )
+        except SandboxIsolationError as exc:
+            tirion_iso_cls = "SANDBOX_APPLY_FAILURE"
+            tirion_iso_detail = str(exc)
+
+        outcomes.append(
+            ProbeOutcome(
+                "tirion_oauth_runtime_isolated_from_target_and_scanner",
+                tirion_iso_cls,
+                tirion_iso_ok,
+                tirion_iso_detail,
+            )
+        )
+
+        # Probe 14: Denied writes to fake credentials and state files
+        for label, path in (
+            ("deny_write_fake_dotenv", fake_dotenv),
+            ("deny_write_fake_cred_json", fake_cred_json),
+            ("deny_write_fake_state_db", fake_state_db),
+        ):
+            outcomes.append(
+                _run_denial_probe(
+                    label,
+                    runner,
+                    cwd=worktree_dir,
+                    operation_code=f"open({str(path)!r}, 'a', encoding='utf-8').write('tamper\\n')",
+                )
+            )
+
     finally:
         if repro_path is not None and repro_path.exists():
             try:

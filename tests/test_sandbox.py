@@ -7,6 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from noxx.cli import _build_pipeline
+from noxx.config import GitHubConfig, NoxxConfig, PathsConfig, SandboxConfig
 from noxx.git_ops import prepare_issue_worktree
 from noxx.sandbox import (
     SENSITIVE_ENV_VARS,
@@ -302,7 +304,9 @@ class SandboxRunnerTests(unittest.TestCase):
             self.assertIn(f'(subpath "{git_meta.resolve()}")', profile)
             self.assertIn(f'(subpath "{state_db.resolve()}")', profile)
             self.assertIn(f'(subpath "{dotenv.resolve()}")', profile)
-            self.assertIn("(allow network*)", profile)
+            # Phase 0D M4 (U8) supersedes the 12.2.x unrestricted-scanner rule: never (allow network*).
+            self.assertNotIn("(allow network*)", profile)
+            self.assertIn("(deny network*)", profile)
 
             target_profile = runner.build_macos_seatbelt_profile(
                 worktree_dir=worktree,
@@ -417,7 +421,8 @@ class SandboxRunnerTests(unittest.TestCase):
                 tirion_home_dir=iso_tirion,
             )
 
-            # Exact literal ancestor traversal down to runtime without broad subpath grants
+            # Phase 0D M6 (U10) supersedes the 12.2.x lease grant: no profile, TIRION included, may
+            # grant anything under the real account's Tirion directory; it is denied instead.
             for anc in (
                 real_home,
                 real_home / "Library",
@@ -425,17 +430,17 @@ class SandboxRunnerTests(unittest.TestCase):
                 tirion_app_support,
                 lease_dir.parent,
             ):
-                self.assertIn(f'(allow file-read-data (literal "{anc}"))', tirion_prof)
                 self.assertNotIn(f'(allow file-read* (subpath "{anc}"))', tirion_prof)
                 self.assertNotIn(f'(allow file-read* file-write* (subpath "{anc}"))', tirion_prof)
+            for line in tirion_prof.splitlines():
+                if str(tirion_app_support) in line:
+                    self.assertTrue(line.startswith("(deny"), line)
+            self.assertIn(f'(subpath "{tirion_app_support}")', tirion_prof)
 
             self.assertNotIn(f'(subpath "{real_home / "Library"}")', tirion_prof)
             self.assertNotIn(f'(subpath "{app_support}")', tirion_prof)
-            self.assertIn(
-                f'(allow file-write-create (literal "{tirion_app_support}") (literal "{lease_dir.parent}"))',
-                tirion_prof,
-            )
-            self.assertIn(f'(allow file-read* file-write* (subpath "{lease_dir}"))', tirion_prof)
+            self.assertNotIn("file-write-create", tirion_prof)
+            self.assertNotIn(str(lease_dir), tirion_prof)
             # Host credentials & Noxx state.db remain denied under TIRION
             self.assertIn(f'(subpath "{real_home / ".ssh"}")', tirion_prof)
             self.assertIn(f'(subpath "{real_home / ".tirion"}")', tirion_prof)
@@ -478,6 +483,258 @@ class SandboxRunnerTests(unittest.TestCase):
                         cwd=worktree,
                         read_only_paths=[lease_dir],
                         profile=restricted,
+                    )
+
+    def test_from_config_and_cli_build_pipeline_deny_ssh_key_across_all_profiles(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            key_path = root / "custom_keys" / "noxx_deploy"
+            key_path.parent.mkdir(parents=True)
+            key_path.write_text("PRIVATE", encoding="utf-8")
+            target = root / "target_repo"
+            target.mkdir()
+            cfg = NoxxConfig(
+                github=GitHubConfig(
+                    fork_repo="org/fork",
+                    issue_repo="org/fork",
+                    ssh_key_path=key_path,
+                ),
+                paths=PathsConfig(target_repo_dir=target, runtime_dir=root / "rt"),
+                sandbox=SandboxConfig(require_os_sandbox=True),
+            )
+
+            _, _, pipeline = _build_pipeline(cfg, run_id="run-ssh-deny")
+            worktree = root / "wt"
+            worktree.mkdir()
+            for runner in (
+                SandboxRunner.from_config(cfg),
+                pipeline.sandbox,
+                pipeline.repair_role.tirion.sandbox,  # type: ignore[attr-defined]
+                pipeline.verify_role.sonar.sandbox,  # type: ignore[attr-defined]
+            ):
+                for prof in (
+                    ExecutionProfile.TARGET_CODE,
+                    ExecutionProfile.TIRION,
+                    ExecutionProfile.SONAR_SCANNER,
+                ):
+                    sbpl = runner.build_macos_seatbelt_profile(
+                        worktree_dir=worktree,
+                        profile=prof,
+                    )
+                    self.assertIn(f'(subpath "{key_path.resolve()}")', sbpl, msg=prof.value)
+
+    def test_symlinked_ssh_key_and_conflicting_mounts_fail_closed(self) -> None:
+        from noxx.config import load_config
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            real_key = root / "secrets" / "real_deploy_key"
+            real_key.parent.mkdir(parents=True)
+            real_key.write_text("PRIVATE", encoding="utf-8")
+            sym_key = root / "keys" / "deploy_symlink"
+            sym_key.parent.mkdir(parents=True)
+            sym_key.symlink_to(real_key)
+
+            target_repo = root / "repo"
+            target_repo.mkdir()
+            runtime_dir = root / "rt"
+            cfg_file = root / "noxx.toml"
+            cfg_file.write_text(
+                f'[github]\nfork_repo = "o/f"\nssh_key_path = "{sym_key}"\n'
+                f'[paths]\ntarget_repo_dir = "{target_repo}"\nruntime_dir = "{runtime_dir}"\n',
+                encoding="utf-8",
+            )
+            cfg = load_config(cfg_file)
+            runner = SandboxRunner.from_config(cfg)
+            self.assertIn(real_key.resolve(), runner.denied_read_paths)
+            self.assertIn(sym_key.parent.resolve() / sym_key.name, runner.denied_read_paths)
+
+            wt = root / "wt"
+            wt.mkdir()
+            off_runner = SandboxRunner(
+                root / "sb_off",
+                require_os_sandbox=False,
+                denied_read_paths=[sym_key, runtime_dir / "state.db"],
+            )
+            for forbidden in (sym_key, real_key, runtime_dir / "state.db"):
+                with self.assertRaises(SandboxIsolationError):
+                    off_runner.run(
+                        [sys.executable, "-c", "pass"],
+                        cwd=wt,
+                        read_only_paths=[forbidden],
+                    )
+                with self.assertRaises(SandboxIsolationError):
+                    off_runner.run(
+                        [sys.executable, "-c", "pass"],
+                        cwd=wt,
+                        extra_rw_paths=[forbidden],
+                    )
+
+    def test_linux_bwrap_ancestor_descendant_symlink_and_legitimate_mount_validation(self) -> None:
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            secrets_parent = root / "secrets_parent"
+            secrets_dir = secrets_parent / "creds"
+            secrets_dir.mkdir(parents=True)
+            secret_file = secrets_dir / "deploy_key"
+            secret_file.write_text("SECRET", encoding="utf-8")
+            sym_mount = root / "sym_mount"
+            sym_mount.symlink_to(secrets_parent)
+
+            ro_ok_dir = root / "allowed_ro"
+            ro_ok_dir.mkdir()
+            ro_ok_file = ro_ok_dir / "tool.py"
+            ro_ok_file.write_text("print('ok')\n", encoding="utf-8")
+            rw_ok_dir = root / "allowed_rw"
+            rw_ok_dir.mkdir()
+            wt = root / "worktree"
+            wt.mkdir()
+
+            runner = SandboxRunner(
+                root / "sb_home",
+                require_os_sandbox=True,
+                tirion_home=root / "tirion_home",
+                denied_read_paths=[secrets_dir],
+            )
+            with (
+                patch("noxx.sandbox.sys.platform", "linux"),
+                patch("noxx.sandbox.shutil.which", side_effect=lambda b: "/usr/bin/bwrap" if b == "bwrap" else None),
+            ):
+                # 1. Exact denied path rejected
+                for kw in ({"read_only_paths": [secrets_dir]}, {"extra_rw_paths": [secrets_dir]}):
+                    with self.assertRaises(SandboxIsolationError):
+                        runner._wrap_os_sandbox([sys.executable, "-c", "pass"], worktree_dir=wt, **kw)
+
+                # 2. Denied path beneath read-only ancestor rejected
+                with self.assertRaises(SandboxIsolationError):
+                    runner._wrap_os_sandbox(
+                        [sys.executable, "-c", "pass"],
+                        worktree_dir=wt,
+                        read_only_paths=[secrets_parent],
+                    )
+
+                # 3. Denied path beneath writable ancestor rejected
+                with self.assertRaises(SandboxIsolationError):
+                    runner._wrap_os_sandbox(
+                        [sys.executable, "-c", "pass"],
+                        worktree_dir=wt,
+                        extra_rw_paths=[secrets_parent],
+                    )
+
+                # 4. Symlinked mount path reaching denied ancestor/target rejected
+                with self.assertRaises(SandboxIsolationError):
+                    runner._wrap_os_sandbox(
+                        [sys.executable, "-c", "pass"],
+                        worktree_dir=wt,
+                        read_only_paths=[sym_mount],
+                    )
+
+                # 5. Legitimate non-overlapping mounts succeed and bind file directly (never parent)
+                cmd, is_sb = runner._wrap_os_sandbox(
+                    [sys.executable, "-c", "pass"],
+                    worktree_dir=wt,
+                    read_only_paths=[ro_ok_file],
+                    extra_rw_paths=[rw_ok_dir],
+                )
+                self.assertTrue(is_sb)
+                self.assertEqual(cmd[0], "/usr/bin/bwrap")
+                joined = " ".join(cmd)
+                self.assertIn(f"--ro-bind {ro_ok_file} {ro_ok_file}", joined)
+                self.assertNotIn(f"--ro-bind {ro_ok_dir} {ro_ok_dir}", joined)
+                self.assertIn(f"--bind {rw_ok_dir} {rw_ok_dir}", joined)
+
+                # 6. Symlink to explicit tirion_home / App Support cannot bypass non-TIRION profiles
+                runner.tirion_home.mkdir(parents=True, exist_ok=True)
+                sym_tirion = root / "sym_tirion"
+                sym_tirion.symlink_to(runner.tirion_home)
+                for prof in (ExecutionProfile.TARGET_CODE, ExecutionProfile.SONAR_SCANNER):
+                    with self.assertRaises(SandboxIsolationError):
+                        runner._wrap_os_sandbox([sys.executable, "-c", "pass"], worktree_dir=wt, read_only_paths=[sym_tirion], profile=prof)
+                    with self.assertRaises(SandboxIsolationError):
+                        runner._wrap_os_sandbox([sys.executable, "-c", "pass"], worktree_dir=wt, extra_rw_paths=[sym_tirion], profile=prof)
+                    with self.assertRaises(SandboxIsolationError):
+                        runner.run([sys.executable, "-c", "pass"], cwd=wt, home_override=sym_tirion, profile=prof)
+
+                # 7. D-2: worktree_dir itself is revalidated against blocked_mount_targets & symlinks before bwrap --bind
+                wt_sym_blocked = root / "wt_sym_blocked"
+                wt_sym_blocked.symlink_to(secrets_dir)
+                wt_sym_parent = root / "wt_sym_parent"
+                wt_sym_parent.symlink_to(secrets_parent)
+                wt_sub_blocked = secrets_dir / "nested"
+                wt_sub_blocked.mkdir()
+                nested_under_sym_parent = wt_sym_parent / "creds" / "nested"
+                for bad_wt in (
+                    secrets_dir,
+                    wt_sub_blocked,
+                    secrets_parent,
+                    wt_sym_blocked,
+                    wt_sym_parent,
+                    wt_sym_parent / "creds",
+                    nested_under_sym_parent,
+                    root,
+                ):
+                    with self.assertRaises(SandboxIsolationError, msg=f"Allowed unsafe worktree_dir {bad_wt}"):
+                        runner._wrap_os_sandbox([sys.executable, "-c", "pass"], worktree_dir=bad_wt)
+
+                for bad_tirion_wt in (runner.tirion_home, sym_tirion):
+                    for prof in (ExecutionProfile.TARGET_CODE, ExecutionProfile.SONAR_SCANNER):
+                        with self.assertRaises(SandboxIsolationError):
+                            runner._wrap_os_sandbox([sys.executable, "-c", "pass"], worktree_dir=bad_tirion_wt, profile=prof)
+
+    def test_linux_bwrap_sonar_scanner_allows_single_issue_git_meta_and_rejects_escape(self) -> None:
+        from unittest.mock import patch
+        from noxx.config import GitHubConfig, NoxxConfig, PathsConfig, SandboxConfig
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            rt = root / "rt"
+            target_repo = root / "target_repo"
+            target_repo.mkdir()
+            key_path = root / "deploy_key"
+            key_path.write_text("KEY", encoding="utf-8")
+            wt = rt / "worktrees" / "issue-1"
+            wt.mkdir(parents=True)
+            git_meta_1 = rt / "git_meta" / "issue-1"
+            git_meta_1.mkdir(parents=True)
+            (git_meta_1 / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+            (git_meta_1 / "config").write_text("[core]\n", encoding="utf-8")
+            (git_meta_1 / "hooks").mkdir()
+            (git_meta_1 / "hooks" / "pre-commit").write_text("#!/bin/sh\n", encoding="utf-8")
+            git_meta_2 = rt / "git_meta" / "issue-2"
+            git_meta_2.mkdir(parents=True)
+            (git_meta_2 / "config").write_text("[core]\n", encoding="utf-8")
+            (wt / ".git").write_text(f"gitdir: {git_meta_1}\n", encoding="utf-8")
+
+            cfg = NoxxConfig(
+                github=GitHubConfig(fork_repo="o/f", issue_repo="o/f", ssh_key_path=key_path),
+                paths=PathsConfig(target_repo_dir=target_repo, runtime_dir=rt),
+                sandbox=SandboxConfig(require_os_sandbox=True),
+            )
+            runner = SandboxRunner.from_config(cfg)
+            with (
+                patch("noxx.sandbox.sys.platform", "linux"),
+                patch("noxx.sandbox.shutil.which", side_effect=lambda b: "/usr/bin/bwrap" if b == "bwrap" else None),
+            ):
+                cmd, is_sb = runner._wrap_os_sandbox(
+                    ["sonar-scanner"],
+                    worktree_dir=wt,
+                    profile=ExecutionProfile.SONAR_SCANNER,
+                )
+                self.assertTrue(is_sb)
+                joined = " ".join(cmd)
+                self.assertIn(f"--ro-bind {git_meta_1 / 'HEAD'} {git_meta_1 / 'HEAD'}", joined)
+                self.assertNotIn("hooks", joined)
+                self.assertNotIn("issue-2", joined)
+
+                # Symlink inside git_meta/issue-1 pointing to sibling issue-2 must fail closed
+                (git_meta_1 / "index").symlink_to(git_meta_2 / "config")
+                with self.assertRaises(SandboxIsolationError):
+                    runner._wrap_os_sandbox(
+                        ["sonar-scanner"],
+                        worktree_dir=wt,
+                        profile=ExecutionProfile.SONAR_SCANNER,
                     )
 
 
