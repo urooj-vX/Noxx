@@ -504,6 +504,9 @@ def main(argv: list[str] | None = None) -> int:
         store = RunStore.create(a.state_dir.resolve(), spec)
         print(json.dumps({"configPath": str(store.root / "spec.json"), "spec_sha256": store.spec()[1]}))
         return 0
+    if a.cmd is None:
+        ap.print_help()
+        return 2
     store = RunStore(a.state_dir.resolve())
     if a.cmd == "authorize-replay":
         print(json.dumps(store.authorize_replay(a.attempt, a.by, a.reason), sort_keys=True))
@@ -514,8 +517,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "report":
         print(json.dumps(write_report(store), indent=1, sort_keys=True))
         return 0
-    ap.print_help()
-    return 2
+    raise AssertionError(f"unhandled command {a.cmd!r}")
 
 
 if __name__ == "__main__":

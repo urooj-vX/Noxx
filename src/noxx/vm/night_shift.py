@@ -668,8 +668,16 @@ def cmd_run(a: argparse.Namespace) -> int:
     try:
         fcntl.flock(lockfd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
+        os.close(lockfd)
         print("night-shift: another driver holds this state dir", file=sys.stderr)
         return 3
+    try:
+        return _run_locked(a, state)
+    finally:
+        os.close(lockfd)   # releases the driver lock
+
+
+def _run_locked(a: argparse.Namespace, state: Path) -> int:
     log = EventLog(state)
     plan_raw = Path(a.plan).read_bytes()
     plan = load_plan(Path(a.plan))
