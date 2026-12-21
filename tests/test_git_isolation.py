@@ -19,7 +19,12 @@ from noxx.config import (
 )
 from noxx.git_ops import (
     _SAFE_GIT_CONFIG,
+    WorktreeAcquisition,
+    WorktreeStateError,
     _build_ssh_command,
+    acquire_issue_worktree,
+    archive_issue_worktree,
+    GitPushTransport,
     commit_and_push_branch,
     committed_diff_summary,
     compute_worktree_diff_fingerprint,
@@ -28,6 +33,7 @@ from noxx.git_ops import (
     head_commit,
     normalize_github_repo_slug,
     prepare_issue_worktree,
+    validate_active_worktree_path,
     validate_push_remote,
     verify_ssh_push_auth,
 )
@@ -684,12 +690,39 @@ class GitIsolationTests(unittest.TestCase):
                 github=_RecordingGH(),
                 tirion=_DummyTirion(),
                 sonar=_DummySonar(),
-                push_branch_fn=lambda w, b, m: commit_and_push_branch(
-                    w, branch_name=b, commit_message=m, target_repo_dir=host_repo
-                ),
+                # Real hardened git transport to the local bare remote; Noxx itself commits and validates.
+                push_transport=GitPushTransport(target_repo_dir=host_repo),
             )
+            from noxx.git_ops import compute_worktree_diff_fingerprint, list_changed_files
             from noxx.models import IssueCheckpoint
+            from noxx.publication import build_verification_manifest
 
+            base_sha = head_commit(ws2)
+            diff_fp = compute_worktree_diff_fingerprint(ws2)
+            changed = list_changed_files(ws2)
+            repro_file = cfg.reproducers_dir / "repro_issue_206.py"
+            repro_file.parent.mkdir(parents=True, exist_ok=True)
+            repro_file.write_text("assert True\n", encoding="utf-8")
+            import hashlib as _hl
+
+            repro_sha = _hl.sha256(repro_file.read_bytes()).hexdigest()
+            manifest = build_verification_manifest(
+                issue_number=206,
+                repo="org/fork",
+                baseline_commit=base_sha,
+                verified_worktree_head=base_sha,
+                reproducer_sha256=repro_sha,
+                diff_fingerprint=diff_fp,
+                changed_files=changed,
+                relevant_test_fingerprint="1" * 64,
+                full_suite_test_fingerprint="1" * 64,
+                sonar_project_key="proj",
+                sonar_server_url="https://sonarcloud.io",
+                sonar_ce_task_id="ce-206",
+                sonar_analysis_id="aid-206",
+                sonar_status="OK",
+                sonar_revision=base_sha,
+            )
             cp = IssueCheckpoint(
                 run_id="run-pr-diff",
                 issue_number=206,
@@ -697,7 +730,9 @@ class GitIsolationTests(unittest.TestCase):
                 issue_url="https://github.com/org/fork/issues/206",
                 branch_name=branch2,
                 worktree_path=str(ws2),
-                reproducer={"sha256": "abcd" * 16},
+                baseline_commit=base_sha,
+                reproducer={"path": str(repro_file), "sha256": repro_sha},
+                verification_manifest=manifest.to_dict(),
             )
             verify_res = VerificationResult(
                 baseline_reproducer_failed=True,
@@ -707,7 +742,22 @@ class GitIsolationTests(unittest.TestCase):
                 sonarqube_gate_passed=True,
                 verified=True,
                 sonar_details="OK",
+                sonar_status="OK",
+                sonar_analysis_id="aid-206",
+                sonar_ce_task_id="ce-206",
+                sonar_project_key="proj",
+                sonar_server_url="https://sonarcloud.io",
+                sonar_revision=base_sha,
+                diff_fingerprint=diff_fp,
+                changed_files=changed,
+                relevant_test_fingerprint="1" * 64,
+                full_suite_test_fingerprint="1" * 64,
+                verification_manifest_hash=manifest.manifest_sha256,
+                post_patch_commit=base_sha,
             )
+            from dataclasses import asdict as _asdict
+
+            cp.verification = _asdict(verify_res)
             issue = GitHubIssue(number=206, title="Update app value", body="")
             pr_url = pipeline._create_draft_pr_idempotent("run-pr-diff", issue, cp, ws2, verify_res)
             self.assertEqual(pr_url, "https://github.com/org/fork/pull/206")
@@ -724,6 +774,417 @@ class GitIsolationTests(unittest.TestCase):
                 ).stdout.strip(),
                 head_commit(ws2),
             )
+
+    def test_prepare_issue_worktree_lifecycle_reuse_and_fail_closed_checks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            host_repo, _ = self._make_host_repo_with_bare_remote(root)
+            other_repo = root / "other_fork"
+            other_repo.mkdir()
+            subprocess.run(["git", "init", "-b", "main"], cwd=other_repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "d@e.com"], cwd=other_repo, check=True)
+            subprocess.run(["git", "config", "user.name", "D"], cwd=other_repo, check=True)
+            (other_repo / "other.py").write_text("y = 1\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=other_repo, check=True)
+            subprocess.run(["git", "commit", "-m", "other"], cwd=other_repo, check=True, capture_output=True)
+
+            worktrees_dir = root / "runtime" / "worktrees"
+            ws, branch, base_sha = prepare_issue_worktree(
+                host_repo,
+                worktrees_dir,
+                issue_number=301,
+                base_branch="main",
+                run_id="run-A",
+            )
+            # 1. Clean reuse with matching repo, base SHA, branch, clean state, and run_id succeeds
+            ws_reused, branch_reused, sha_reused = prepare_issue_worktree(
+                host_repo,
+                worktrees_dir,
+                issue_number=301,
+                base_branch="main",
+                run_id="run-A",
+            )
+            self.assertEqual(ws_reused, ws)
+            self.assertEqual(branch_reused, branch)
+            self.assertEqual(sha_reused, base_sha)
+
+            # 2. Earlier run_id fails closed
+            with self.assertRaises(WorktreeStateError):
+                prepare_issue_worktree(
+                    host_repo,
+                    worktrees_dir,
+                    issue_number=301,
+                    base_branch="main",
+                    run_id="run-B",
+                )
+
+            # 3. Incorrect repository identity fails closed
+            with self.assertRaises(WorktreeStateError):
+                prepare_issue_worktree(
+                    other_repo,
+                    worktrees_dir,
+                    issue_number=301,
+                    base_branch="main",
+                    run_id="run-A",
+                )
+
+            # 4. Dirty tracked file fails closed and preserves uncommitted edit
+            (ws / "app.py").write_text("x = 999\n", encoding="utf-8")
+            with self.assertRaises(WorktreeStateError):
+                prepare_issue_worktree(
+                    host_repo,
+                    worktrees_dir,
+                    issue_number=301,
+                    base_branch="main",
+                    run_id="run-A",
+                )
+            self.assertEqual((ws / "app.py").read_text(encoding="utf-8"), "x = 999\n")
+
+            # 5. Wrong HEAD fails closed (after committing dirty change)
+            ext_meta = root / "runtime" / "git_meta" / "issue-301"
+            subprocess.run(
+                ["git", "--git-dir", str(ext_meta), "--work-tree", str(ws), "add", "app.py"],
+                check=True,
+            )
+            subprocess.run(
+                ["git", "--git-dir", str(ext_meta), "--work-tree", str(ws), "commit", "-m", "extra"],
+                check=True,
+                capture_output=True,
+            )
+            with self.assertRaises(WorktreeStateError):
+                prepare_issue_worktree(
+                    host_repo,
+                    worktrees_dir,
+                    issue_number=301,
+                    base_branch="main",
+                    run_id="run-A",
+                )
+
+            # 6. Explicit archive preserves forensic evidence and allows clean recreation
+            archived = archive_issue_worktree(worktrees_dir, issue_number=301, reason="stale_run_A")
+            self.assertTrue((archived / "worktree" / "app.py").is_file())
+            self.assertFalse(ws.exists())
+
+            ws_fresh, _, _ = prepare_issue_worktree(
+                host_repo,
+                worktrees_dir,
+                issue_number=301,
+                base_branch="main",
+                run_id="run-B",
+            )
+            # 7. Untracked file fails closed and preserves evidence
+            (ws_fresh / "evidence.txt").write_text("keep-me", encoding="utf-8")
+            with self.assertRaises(WorktreeStateError):
+                prepare_issue_worktree(
+                    host_repo,
+                    worktrees_dir,
+                    issue_number=301,
+                    base_branch="main",
+                    run_id="run-B",
+                )
+            self.assertEqual((ws_fresh / "evidence.txt").read_text(encoding="utf-8"), "keep-me")
+
+    def test_acquire_issue_worktree_lifecycle_across_sequential_dirty_interrupted_and_concurrent_runs(
+        self,
+    ) -> None:
+        import json
+        from concurrent.futures import ThreadPoolExecutor
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            host_repo, _ = self._make_host_repo_with_bare_remote(root)
+            worktrees_dir = root / "runtime" / "worktrees"
+
+            # 1. Symlinked worktree path is rejected BEFORE .resolve()
+            worktrees_dir.mkdir(parents=True)
+            external_dir = root / "outside"
+            external_dir.mkdir()
+            sym_issue = worktrees_dir / "issue-401"
+            sym_issue.symlink_to(external_dir)
+            with self.assertRaises(WorktreeStateError):
+                prepare_issue_worktree(
+                    host_repo,
+                    worktrees_dir,
+                    issue_number=401,
+                    base_branch="main",
+                    run_id="run-sym",
+                )
+            with self.assertRaises(WorktreeStateError):
+                acquire_issue_worktree(
+                    host_repo,
+                    worktrees_dir,
+                    issue_number=401,
+                    base_branch="main",
+                    run_id="run-sym",
+                )
+            sym_issue.unlink()
+
+            # 2. Sequential run IDs + dirty interrupted worktree archival preserves dirty evidence intact
+            acq1 = acquire_issue_worktree(
+                host_repo,
+                worktrees_dir,
+                issue_number=402,
+                base_branch="main",
+                run_id="night-1",
+            )
+            self.assertEqual(acq1.action, "created")
+            (acq1.worktree_path / "app.py").write_text("partial_edit = 1\n", encoding="utf-8")
+            (acq1.worktree_path / "scratch.txt").write_text("untracked-evidence\n", encoding="utf-8")
+
+            # Same run_id still fails closed on dirty worktree
+            with self.assertRaises(WorktreeStateError):
+                acquire_issue_worktree(
+                    host_repo,
+                    worktrees_dir,
+                    issue_number=402,
+                    base_branch="main",
+                    run_id="night-1",
+                )
+
+            # Sequential run_id explicitly archives dirty interrupted worktree intact & starts fresh clean clone
+            acq2 = acquire_issue_worktree(
+                host_repo,
+                worktrees_dir,
+                issue_number=402,
+                base_branch="main",
+                run_id="night-2",
+                prior_stage="repair",
+            )
+            self.assertEqual(acq2.action, "archived_and_created")
+            self.assertTrue(acq2.previous_dirty)
+            self.assertEqual(acq2.previous_run_id, "night-1")
+            self.assertIsNotNone(acq2.archived_path)
+            assert acq2.archived_path is not None
+            self.assertIn("dirty_prior_run_night-1", acq2.archived_reason)
+            self.assertEqual(
+                (acq2.archived_path / "worktree" / "app.py").read_text(encoding="utf-8"),
+                "partial_edit = 1\n",
+            )
+            self.assertEqual(
+                (acq2.archived_path / "worktree" / "scratch.txt").read_text(encoding="utf-8"),
+                "untracked-evidence\n",
+            )
+            manifest = json.loads((acq2.archived_path / "archive_manifest.json").read_text(encoding="utf-8"))
+            self.assertTrue(manifest["dirty"])
+            self.assertEqual(manifest["prior_run_id"], "night-1")
+            self.assertEqual(manifest["new_run_id"], "night-2")
+            # Fresh night-2 worktree is clean at baseline
+            self.assertEqual((acq2.worktree_path / "app.py").read_text(encoding="utf-8"), "x = 1\n")
+            self.assertFalse((acq2.worktree_path / "scratch.txt").exists())
+
+            # 3. Interrupted incomplete clone stamp (.pending-issue-N.json) from crash allows subsequent run recovery
+            meta_root = worktrees_dir.parent / "git_meta"
+            broken_wt = worktrees_dir / "issue-403"
+            broken_meta = meta_root / "issue-403"
+            broken_wt.mkdir()
+            broken_meta.mkdir(parents=True)
+            (meta_root / ".pending-issue-403.json").write_text(
+                json.dumps({"issue_number": 403, "run_id": "crash-run", "target_repo_dir": str(host_repo.resolve())}),
+                encoding="utf-8",
+            )
+            acq3 = acquire_issue_worktree(
+                host_repo,
+                worktrees_dir,
+                issue_number=403,
+                base_branch="main",
+                run_id="recovery-run",
+            )
+            self.assertEqual(acq3.action, "archived_and_created")
+            self.assertTrue((acq3.worktree_path / "app.py").is_file())
+
+            # 4. Concurrent acquisition for the same issue/run serializes safely without corrupting metadata
+            def _worker(_: int) -> WorktreeAcquisition:
+                return acquire_issue_worktree(
+                    host_repo,
+                    worktrees_dir,
+                    issue_number=404,
+                    base_branch="main",
+                    run_id="concurrent-run",
+                )
+
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                outs = list(pool.map(_worker, range(4)))
+            actions = sorted(o.action for o in outs)
+            self.assertEqual(actions, ["created", "reused", "reused", "reused"])
+            meta_loaded = json.loads(
+                (meta_root / "issue-404" / "noxx_worktree_meta.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(meta_loaded["run_id"], "concurrent-run")
+
+    def test_worktree_symlink_root_and_interrupted_archival_recovery_idempotency(self) -> None:
+        import json
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            host_repo, _ = self._make_host_repo_with_bare_remote(root)
+            rt = root / "runtime"
+            wt_root = rt / "worktrees"
+
+            # 1. Symlinked worktrees_dir itself is rejected BEFORE .resolve() across all helpers
+            outside = root / "outside_dir"
+            outside.mkdir()
+            rt.mkdir(parents=True)
+            wt_root.symlink_to(outside)
+            for call in (
+                lambda: prepare_issue_worktree(host_repo, wt_root, issue_number=501, base_branch="main", run_id="r1"),
+                lambda: acquire_issue_worktree(host_repo, wt_root, issue_number=501, base_branch="main", run_id="r1"),
+                lambda: archive_issue_worktree(wt_root, issue_number=501, reason="sym"),
+                lambda: validate_active_worktree_path(
+                    wt_root / "issue-501",
+                    worktrees_dir=wt_root,
+                    issue_number=501,
+                    target_repo_dir=host_repo,
+                    run_id="r1",
+                ),
+            ):
+                with self.assertRaises(WorktreeStateError):
+                    call()
+            wt_root.unlink()
+
+            # 2. Interrupted archival after first move (worktree moved, git_meta still active, status='archiving')
+            acq = acquire_issue_worktree(host_repo, wt_root, issue_number=502, base_branch="main", run_id="r-old")
+            (acq.worktree_path / "dirty_evidence.txt").write_text("keep-my-diff\n", encoding="utf-8")
+
+            archive_root = rt / "archived_worktrees"
+            archive_root.mkdir(parents=True, exist_ok=True)
+            partial_dir = archive_root / "issue-502-20261219T000000Z-interrupted"
+            partial_dir.mkdir()
+            (partial_dir / "archive_manifest.json").write_text(
+                json.dumps({"issue_number": 502, "reason": "interrupted", "status": "archiving"}),
+                encoding="utf-8",
+            )
+            (archive_root / ".active-archive-issue-502.json").write_text(
+                json.dumps({"issue_number": 502, "archive_dir": str(partial_dir)}),
+                encoding="utf-8",
+            )
+            # Simulate first move completed (`worktree`), second move (`git_meta`) pending
+            import shutil
+
+            shutil.move(str(acq.worktree_path), str(partial_dir / "worktree"))
+
+            # Repeated archival recovery completes cleanly, moves git_meta, finalizes manifest, is idempotent
+            recovered = archive_issue_worktree(wt_root, issue_number=502, reason="retry_arch")
+            self.assertEqual(recovered, partial_dir.resolve())
+            self.assertTrue((partial_dir / "worktree" / "dirty_evidence.txt").is_file())
+            self.assertTrue((partial_dir / "git_meta" / "HEAD").is_file())
+            manifest = json.loads((partial_dir / "archive_manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["status"], "completed")
+            self.assertTrue(manifest["recovered_incomplete_archival"])
+            self.assertFalse((archive_root / ".active-archive-issue-502.json").exists())
+
+            # Calling archive_issue_worktree again is idempotent (does not overwrite or clobber)
+            again = archive_issue_worktree(wt_root, issue_number=502, reason="retry_arch")
+            self.assertEqual(again, partial_dir.resolve())
+            self.assertEqual(
+                (partial_dir / "worktree" / "dirty_evidence.txt").read_text(encoding="utf-8"),
+                "keep-my-diff\n",
+            )
+
+            # 3. Interrupted archival right BEFORE final manifest completion (`worktree` + `git_meta` moved,
+            #    `.active-archive` pointer still present) recovers cleanly via acquire_issue_worktree
+            acq2 = acquire_issue_worktree(host_repo, wt_root, issue_number=503, base_branch="main", run_id="r-a")
+            (acq2.worktree_path / "note.txt").write_text("evidence-503\n", encoding="utf-8")
+            partial_503 = archive_root / "issue-503-20261219T000000Z-mid"
+            partial_503.mkdir()
+            shutil.move(str(acq2.worktree_path), str(partial_503 / "worktree"))
+            shutil.move(str(rt / "git_meta" / "issue-503"), str(partial_503 / "git_meta"))
+            (partial_503 / "archive_manifest.json").write_text(
+                json.dumps({"issue_number": 503, "status": "archiving"}),
+                encoding="utf-8",
+            )
+            (archive_root / ".active-archive-issue-503.json").write_text(
+                json.dumps({"issue_number": 503, "archive_dir": str(partial_503)}),
+                encoding="utf-8",
+            )
+
+            acq3 = acquire_issue_worktree(host_repo, wt_root, issue_number=503, base_branch="main", run_id="r-b")
+            self.assertEqual(acq3.action, "archived_and_created")
+            self.assertEqual(acq3.archived_path, partial_503.resolve())
+            self.assertEqual((partial_503 / "worktree" / "note.txt").read_text(encoding="utf-8"), "evidence-503\n")
+            self.assertTrue((acq3.worktree_path / "app.py").is_file())
+            self.assertFalse((acq3.worktree_path / "note.txt").exists())
+
+            # 4. Existing archive name collision creates suffixed directory without overwriting prior archive
+            existing_1 = archive_issue_worktree(wt_root, issue_number=503, reason="same_reason")
+            (existing_1 / "marker.txt").write_text("first-archive", encoding="utf-8")
+            acq4 = acquire_issue_worktree(host_repo, wt_root, issue_number=503, base_branch="main", run_id="r-c")
+            existing_2 = archive_issue_worktree(wt_root, issue_number=503, reason="same_reason")
+            self.assertNotEqual(existing_1, existing_2)
+            self.assertEqual((existing_1 / "marker.txt").read_text(encoding="utf-8"), "first-archive")
+
+    def test_adversarial_archive_traversal_symlink_git_and_multiprocess_flock(self) -> None:
+        import json
+        import sys
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            host_repo, _ = self._make_host_repo_with_bare_remote(root)
+            rt = root / "runtime"
+            wt_root = rt / "worktrees"
+            arch_root = rt / "archived_worktrees"
+            arch_root.mkdir(parents=True)
+
+            # 1. Path traversal or symlink in .active-archive-issue-N.json MUST fail closed
+            outside = root / "outside_escape"
+            outside.mkdir()
+            (arch_root / ".active-archive-issue-601.json").write_text(
+                json.dumps({"issue_number": 601, "archive_dir": str(outside)}),
+                encoding="utf-8",
+            )
+            with self.assertRaises(WorktreeStateError):
+                acquire_issue_worktree(host_repo, wt_root, issue_number=601, base_branch="main", run_id="r1")
+
+            sym_arch = arch_root / "sym_dest"
+            sym_arch.symlink_to(outside)
+            (arch_root / ".active-archive-issue-601.json").write_text(
+                json.dumps({"issue_number": 601, "archive_dir": str(sym_arch)}),
+                encoding="utf-8",
+            )
+            with self.assertRaises(WorktreeStateError):
+                archive_issue_worktree(wt_root, issue_number=601, reason="sym_arch")
+            (arch_root / ".active-archive-issue-601.json").unlink()
+            sym_arch.unlink()
+
+            # 2. Real multi-process fcntl.flock acquisition across 3 concurrent child OS processes
+            repo_src = str(Path(__file__).resolve().parent.parent / "src")
+            worker_code = (
+                "import json, pathlib; "
+                "from noxx.git_ops import acquire_issue_worktree; "
+                f"acq = acquire_issue_worktree(pathlib.Path({str(host_repo)!r}), pathlib.Path({str(wt_root)!r}), "
+                "issue_number=602, base_branch='main', run_id='mp-run'); "
+                "print(acq.action)"
+            )
+            env = {**os.environ, "PYTHONPATH": repo_src}
+            procs = [
+                subprocess.Popen(
+                    [sys.executable, "-c", worker_code],
+                    env=env,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                )
+                for _ in range(3)
+            ]
+            actions = []
+            for proc in procs:
+                out, err = proc.communicate(timeout=20)
+                self.assertEqual(proc.returncode, 0, msg=err)
+                actions.append(out.strip())
+            self.assertEqual(sorted(actions), ["created", "reused", "reused"])
+
+            # 3. validate_active_worktree_path rejects symlinked .git pointer inside active worktree
+            ws_602 = wt_root / "issue-602"
+            dot_git = ws_602 / ".git"
+            dot_git.unlink()
+            dot_git.symlink_to(outside)
+            with self.assertRaises(WorktreeStateError):
+                validate_active_worktree_path(
+                    ws_602,
+                    worktrees_dir=wt_root,
+                    issue_number=602,
+                    target_repo_dir=host_repo,
+                    run_id="mp-run",
+                )
 
 
 if __name__ == "__main__":
