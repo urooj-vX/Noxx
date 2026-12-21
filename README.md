@@ -236,3 +236,13 @@ python3 -I -B scripts/phase6_real_repair.py --key-file ~/.config/noxx/openrouter
 
 Add `--i-understand-this-sends-real-requests` for the one real attempt. Each run is capped at 20 requests by
 default, and a host-wide quota allows 45 of OpenRouter's 50 free requests per day.
+
+## AI tools used
+
+- **Building Noxx:** much of the code, tests and documentation in this repository was written with **Claude Code**
+  (Anthropic). A human directed and reviewed the work, approved every publication step, and owns the decisions.
+  Some older commits carry a `Co-Authored-By: Claude` trailer; newer commits disclose this here instead.
+- **Inside Noxx at run time:** repairs are attempted by the **Tirion** coding agent, running in a disposable VM.
+  It uses a free-tier model through a restricted provider broker (OpenRouter `:free` models; Google Gemini free tier
+  is prepared but not yet used). Every run records the model and whether real inference took place
+  (`real_inference` in the morning report). Tests and demos use a deterministic provider fixture and say so.
