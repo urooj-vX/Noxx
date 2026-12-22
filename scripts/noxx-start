@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Start the Noxx workspace on this machine.
+#
+#   scripts/noxx-start            # local workspace with execution control (127.0.0.1 only)
+#   scripts/noxx-start --demo     # read-only recorded demo, no execution control
+#
+# Environment (all optional):
+#   NOXX_HOME       Noxx checkout with .venv and omega/dist   (default: this checkout)
+#   NOXX_RUNS_DIR   where run state directories live          (default: ~/.noxx-dev/runs)
+#   NOXX_PLANS_DIR  reviewed plan files the browser may start (default: ~/.noxx-dev/plans)
+#   NOXX_OPERATOR   name recorded on cancel / replay approval  (default: your login name)
+#   PORT            (default: 4400)
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+NOXX_HOME="${NOXX_HOME:-$ROOT}"
+NOXX_RUNS_DIR="${NOXX_RUNS_DIR:-$HOME/.noxx-dev/runs}"
+NOXX_PLANS_DIR="${NOXX_PLANS_DIR:-$HOME/.noxx-dev/plans}"
+NOXX_OPERATOR="${NOXX_OPERATOR:-$(id -un | tr -cd 'A-Za-z0-9._@-' | cut -c1-40)}"
+PORT="${PORT:-4400}"
+DEMO=0
+[[ "${1:-}" == "--demo" ]] && DEMO=1
+
+case "$PORT" in ''|*[!0-9]*) echo "PORT must be a number" >&2; exit 2;; esac
+command -v node >/dev/null || { echo "Node.js >= 22 is required (https://nodejs.org)" >&2; exit 2; }
+
+cd "$ROOT/web"
+if [[ ! -d node_modules ]]; then
+  echo "Installing frontend dependencies from the lockfile (no install scripts)..."
+  npm ci --ignore-scripts
+fi
+if [[ ! -f .next/BUILD_ID ]]; then
+  echo "Building the frontend..."
+  npm run build
+fi
+
+if [[ "$DEMO" == 1 ]]; then
+  echo "Noxx recorded demo: http://127.0.0.1:$PORT/demo  (read-only)"
+  exec env -u NOXX_RUNS_DIR -u NOXX_CONTROL npx next start -H 127.0.0.1 -p "$PORT"
+fi
+
+[[ -x "$NOXX_HOME/.venv/bin/python" ]] || { echo "No Noxx runtime at $NOXX_HOME/.venv. Follow docs/GETTING_STARTED.md, step 2." >&2; exit 2; }
+mkdir -p "$NOXX_RUNS_DIR" "$NOXX_PLANS_DIR"
+chmod 700 "$NOXX_RUNS_DIR" "$NOXX_PLANS_DIR"
+
+echo "Noxx workspace:  http://127.0.0.1:$PORT/live/launch"
+echo "  runtime  $NOXX_HOME"
+echo "  runs     $NOXX_RUNS_DIR"
+echo "  plans    $NOXX_PLANS_DIR"
+echo "  operator $NOXX_OPERATOR"
+echo "Execution control is on and answers only on 127.0.0.1. Stopping this server does not stop a running driver."
+exec env NOXX_CONTROL=1 NOXX_HOME="$NOXX_HOME" NOXX_RUNS_DIR="$NOXX_RUNS_DIR" NOXX_PLANS_DIR="$NOXX_PLANS_DIR" \
+  NOXX_OPERATOR="$NOXX_OPERATOR" npx next start -H 127.0.0.1 -p "$PORT"

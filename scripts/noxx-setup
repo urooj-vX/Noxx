@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# One-time setup of a Noxx checkout on this Mac. Safe to re-run: each step is skipped when already done.
+#   scripts/noxx-setup
+# It installs only into this checkout (.venv, omega/, web/) and creates owner-only directories under ~/.noxx-dev.
+# It does not build the disposable-VM images (that needs Xcode tools and signed downloads; see the README).
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+say() { printf '\n== %s\n' "$1"; }
+need() { command -v "$1" >/dev/null || { echo "Missing: $1. $2" >&2; exit 2; }; }
+
+need python3 "Install Python 3.11+."
+need node "Install Node.js 22.18+."
+need npm "Install Node.js 22.18+ (includes npm)."
+need git "Install git (xcode-select --install)."
+python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' || { echo "Python 3.11+ is required" >&2; exit 2; }
+
+say "Python runtime (.venv)"
+[[ -x .venv/bin/python ]] || python3 -m venv .venv
+.venv/bin/python -m pip install --quiet --upgrade pip
+.venv/bin/python -m pip install --quiet -e ".[dev]"
+
+say "Omega workflow (omega/)"
+( cd omega && { [[ -d node_modules ]] || npm ci --ignore-scripts; } && npm run --silent build )
+
+say "Workspace (web/)"
+( cd web && { [[ -d node_modules ]] || npm ci --ignore-scripts; } && npm run --silent build )
+
+say "Local directories (~/.noxx-dev, owner-only)"
+for d in "$HOME/.noxx-dev" "$HOME/.noxx-dev/runs" "$HOME/.noxx-dev/plans" "$HOME/.noxx-dev/workspace" "$HOME/.noxx-dev/workspace/harness"; do
+  mkdir -p "$d"; chmod 700 "$d"
+done
+
+say "Checks"
+ok() { printf '  %-34s %s\n' "$1" "$2"; }
+[[ "$(uname -s)/$(uname -m)" == "Darwin/arm64" ]] && ok "Apple silicon Mac" yes || ok "Apple silicon Mac" "no (recorded demo only)"
+command -v gh >/dev/null && gh auth status >/dev/null 2>&1 && ok "GitHub CLI signed in" yes || ok "GitHub CLI signed in" "no: run gh auth login"
+VM="${NOXX_VM_DIR:-$HOME/.noxx-dev/vm}"
+[[ -x "$VM/bin/noxx-vmctl" ]] && ok "VM launcher" yes || ok "VM launcher" "no: see README, 'Build the disposable-VM backend'"
+ls "$VM/images" 2>/dev/null | grep -q '^guest-v4$' && ok "Guest image guest-v4" yes || ok "Guest image guest-v4" "no: see README"
+
+printf '\nDone. Start the workspace with:  scripts/noxx-start\n'
