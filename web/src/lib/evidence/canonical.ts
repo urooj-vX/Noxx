@@ -119,7 +119,8 @@ export function canonical(v: Value): string {
   if (typeof v === "string") return encodeString(v);
   if (v instanceof Num) return v.raw;
   if (Array.isArray(v)) return "[" + v.map(canonical).join(",") + "]";
-  const keys = Object.keys(v).sort();
+  // Ordinal (UTF-16 code unit) order, exactly as the default sort; locale-aware ordering would change the hashes.
+  const keys = Object.keys(v).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   return "{" + keys.map((k) => encodeString(k) + ":" + canonical(v[k]!)).join(",") + "}";
 }
 

@@ -9,6 +9,7 @@
  * it can be started.
  */
 import { execFile } from "node:child_process";
+import { accessSync, constants } from "node:fs";
 import { lstat, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve, sep } from "node:path";
@@ -36,9 +37,25 @@ export function harnessDirs(cfg: Cfg, repo: string): string[] {
   return [join(workspaceDir(), "harness", dirOf(repo)), ...bundled.filter((d, i) => bundled.indexOf(d) === i)];
 }
 
+/** The GitHub CLI, by absolute path: NOXX_GH if set, else the usual install locations. Its PATH stays system-only. */
+function ghBin(): string | null {
+  const candidates = [process.env.NOXX_GH, "/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh"].filter((c): c is string => !!c && isAbsolute(c));
+  for (const c of candidates) {
+    try {
+      accessSync(c, constants.X_OK);
+      return c;
+    } catch {
+      /* next */
+    }
+  }
+  return null;
+}
+
 function gh(args: string[], timeoutMs = 30_000): Promise<{ code: number; out: string; err: string }> {
+  const bin = ghBin();
+  if (!bin) return Promise.resolve({ code: 127, out: "", err: "gh not found" });
   return new Promise((done) => {
-    execFile("gh", args, { env: { PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", HOME: homedir(), GH_PROMPT_DISABLED: "1", NO_COLOR: "1" } as unknown as NodeJS.ProcessEnv, timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 }, (e, out, err) => {
+    execFile(/*turbopackIgnore: true*/ bin, args, { env: { PATH: "/usr/bin:/bin", HOME: homedir(), GH_PROMPT_DISABLED: "1", NO_COLOR: "1" } as unknown as NodeJS.ProcessEnv, timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 }, (e, out, err) => {
       done({ code: e ? (typeof (e as { code?: unknown }).code === "number" ? (e as { code: number }).code : 1) : 0, out: String(out), err: String(err) });
     });
   });
@@ -46,6 +63,7 @@ function gh(args: string[], timeoutMs = 30_000): Promise<{ code: number; out: st
 
 export async function ghReady(): Promise<{ ok: boolean; detail: string }> {
   const r = await gh(["auth", "status"], 15_000);
+  if (r.code === 127) return { ok: false, detail: "GitHub CLI not found. Install it (brew install gh) or set NOXX_GH to its absolute path, then run gh auth login." };
   return r.code === 0 ? { ok: true, detail: "Authenticated. Noxx reads GitHub with read-only gh api GETs." } : { ok: false, detail: "Run gh auth login. Noxx reads repositories and issues through the GitHub CLI." };
 }
 

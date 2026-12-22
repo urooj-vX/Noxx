@@ -14,7 +14,7 @@ function Exit({ rc, expectFail }: { rc: number | null | undefined; expectFail: b
   if (rc == null) return <span className="shrink-0 font-mono text-[24px] font-medium leading-none text-fg-3">—</span>;
   const good = expectFail ? rc !== 0 : rc === 0;
   return (
-    <span className={`shrink-0 whitespace-nowrap font-mono text-[24px] font-medium leading-none tabular ${rc === 0 ? "text-ok" : expectFail ? "text-bad" : "text-bad"}`} aria-label={`exit code ${rc}${good ? ", as required" : ""}`}>
+    <span className={`shrink-0 whitespace-nowrap font-mono text-[24px] font-medium leading-none tabular ${rc === 0 ? "text-ok" : "text-bad"}`} aria-label={`exit code ${rc}${good ? ", as required" : ""}`}>
       exit {rc}
     </span>
   );

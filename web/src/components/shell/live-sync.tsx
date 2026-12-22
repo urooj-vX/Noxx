@@ -35,8 +35,8 @@ export function LiveSync({ source, run, status }: { source: SourceId; run: strin
         if (failures >= 2 && !stopped) setLost((x) => x ?? Date.now());
       }
     };
-    tick();
-    const id = setInterval(tick, 4000);
+    void tick();
+    const id = setInterval(() => void tick(), 4000);
     return () => {
       stopped = true;
       clearInterval(id);

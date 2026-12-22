@@ -134,7 +134,7 @@ export function LaunchForm({ token, plan, queueId, disabledReason }: { token: st
       className="flex flex-col gap-2"
       onSubmit={(e) => {
         e.preventDefault();
-        if (ready) go("start", { plan, confirm }, (r) => router.push(`/live/r/${encodeURIComponent(r.run)}`));
+        if (ready) void go("start", { plan, confirm }, (r) => router.push(`/live/r/${encodeURIComponent(r.run)}`));
       }}
     >
       <label htmlFor={id} className="text-[12.5px] text-fg-2">

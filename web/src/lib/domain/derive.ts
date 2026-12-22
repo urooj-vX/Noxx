@@ -72,6 +72,9 @@ function resumedStarts(events: RawEvent[]): number[] {
   return events.filter((e) => e.event === "driver_started" && e["resumed"] === true).map((e) => e.t);
 }
 
+/** Ordinal string order (UTF-16 code units), the same as Array.prototype.sort's default, stated explicitly. */
+const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
 function issueActive(events: RawEvent[], issue: number): boolean {
   let active = false;
   for (const e of events) {
@@ -460,7 +463,7 @@ function untrustedRecords(raw: RawRun, issue: RawIssue): string[] {
   return Object.entries(raw.seals)
     .filter(([p, st]) => p.startsWith(P) && (st === "mismatch" || st === "unreadable"))
     .map(([p]) => p)
-    .sort();
+    .sort(byCodeUnit);
 }
 
 function derivedDisposition(issue: RawIssue, working: boolean): IssueView["disposition"] {

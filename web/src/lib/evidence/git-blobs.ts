@@ -26,7 +26,7 @@ function git(repo: string, args: string[]): Promise<Buffer | null> {
     execFile(
       "git",
       ["-C", repo, "-c", "core.fsmonitor=false", "-c", "safe.directory=*", ...args],
-      { encoding: "buffer", timeout: 10_000, maxBuffer: MAX_BYTES, env: { PATH: process.env.PATH ?? "/usr/bin:/bin", GIT_CONFIG_NOSYSTEM: "1", HOME: "/nonexistent" } as unknown as NodeJS.ProcessEnv },
+      { encoding: "buffer", timeout: 10_000, maxBuffer: MAX_BYTES, env: { PATH: "/usr/bin:/bin", GIT_CONFIG_NOSYSTEM: "1", HOME: "/nonexistent" } as unknown as NodeJS.ProcessEnv },
       (err: Error | null, stdout: Buffer) => resolve(err ? null : stdout),
     );
   });
