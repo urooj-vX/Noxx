@@ -3,7 +3,10 @@
 import { Command } from "cmdk";
 import {
   Activity,
+  BookOpen,
   Home,
+  LayoutDashboard,
+  ListChecks,
   PanelLeftClose,
   PanelLeftOpen,
   ClipboardCopy,
@@ -96,16 +99,31 @@ export function Workspace({ source, runs, publicSite = false, connected = true, 
         </Link>
         <ul className="flex flex-1 flex-col gap-0.5">
           <NavItem href="/" label="Home" icon={Home} active={false} shortcut="G H" />
-          <li aria-hidden className="sb-label mb-1 mt-3 px-2.5 text-[11.5px] font-medium text-fg-3">{pathRun ? "This run" : run ? "Latest run" : "Runs"}</li>
-          <li aria-hidden className="sb-tip my-2 border-t border-line" />
-          {DESTS.filter((d) => d.runScoped).map((d) => (
-            <NavItem key={d.id} href={d.runScoped && !run ? `/${source}` : href(source, d.id, run)} label={d.label} icon={ICON[d.id]} active={!!pathRun && dest === d.id} disabled={d.runScoped && !run} shortcut={`G ${d.key.toUpperCase()}`} />
-          ))}
-          <li aria-hidden className="sb-label mb-1 mt-4 px-2.5 text-[11.5px] font-medium text-fg-3">Workspace</li>
-          <li aria-hidden className="sb-tip my-2 border-t border-line" />
-          {source === "live" && <NavItem href="/live/launch" label="New shift" icon={PlayCircle} active={pathname === "/live/launch"} />}
+          {source === "live" ? (
+            <>
+              <NavItem href="/live" label="Overview" icon={LayoutDashboard} active={pathname === "/live"} />
+              <NavItem href="/live/launch" label="New shift" icon={PlayCircle} active={pathname === "/live/launch"} />
+              {!connected && <NavItem href="/live/setup" label="Setup" icon={ListChecks} active={pathname === "/live/setup"} />}
+            </>
+          ) : (
+            <>
+              <NavItem href="/demo" label="Recorded runs" icon={LayoutDashboard} active={pathname === "/demo"} />
+              <NavItem href="/tour" label="Guided tour" icon={BookOpen} active={false} />
+            </>
+          )}
+          <Group label={pathRun ? "This run" : run ? "Latest run" : "Runs"} />
+          {RUN_DESTS.map((id) => {
+            const d = DESTS.find((x) => x.id === id)!;
+            return <NavItem key={d.id} href={!run ? `/${source}` : href(source, d.id, run)} label={d.label} icon={ICON[d.id]} active={!!pathRun && dest === d.id} disabled={!run} shortcut={`G ${d.key.toUpperCase()}`} />;
+          })}
+          <Group label="Evidence" />
+          {EVIDENCE_DESTS.map((id) => {
+            const d = DESTS.find((x) => x.id === id)!;
+            return <NavItem key={d.id} href={!run ? `/${source}` : href(source, d.id, run)} label={d.label} icon={ICON[d.id]} active={!!pathRun && dest === d.id} disabled={!run} shortcut={`G ${d.key.toUpperCase()}`} />;
+          })}
+          <Group label="Manage" />
           {DESTS.filter((d) => !d.runScoped).map((d) => (
-            <NavItem key={d.id} href={href(source, d.id, run)} label={d.label} icon={ICON[d.id]} active={dest === d.id} shortcut={`G ${d.key.toUpperCase()}`} />
+            <NavItem key={d.id} href={href(source, d.id, run)} label={d.label} icon={ICON[d.id]} active={dest === d.id && !pathRun && pathname !== `/${source}`} shortcut={`G ${d.key.toUpperCase()}`} />
           ))}
         </ul>
         <div className="flex flex-col gap-0.5 border-t border-line pt-2">
@@ -131,6 +149,19 @@ export function Workspace({ source, runs, publicSite = false, connected = true, 
       <div className="flex min-w-0 flex-1 flex-col">{children}</div>
       <Palette open={open} setOpen={setOpen} source={source} runs={runs} run={run} publicSite={publicSite} />
     </div>
+  );
+}
+
+/** The run screens, grouped by intent: what happened (and the report), then the evidence behind it. */
+const RUN_DESTS: Dest[] = ["mission", "brief", "queue"];
+const EVIDENCE_DESTS: Dest[] = ["proof", "replay"];
+
+function Group({ label }: { label: string }) {
+  return (
+    <>
+      <li aria-hidden className="sb-label mb-1 mt-4 px-2.5 text-[11.5px] font-medium text-fg-3">{label}</li>
+      <li aria-hidden className="sb-tip my-2 border-t border-line" />
+    </>
   );
 }
 

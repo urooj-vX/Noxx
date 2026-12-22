@@ -215,8 +215,8 @@ async function which(bin: string): Promise<boolean> {
   return false;
 }
 
-/** Local, read-only checks. Nothing here contacts the network, reads a secret or starts a VM. */
-export async function readiness(cfg: Extract<ControlConfig, { enabled: true }>): Promise<Check[]> {
+/** The disposable-VM backend: the launcher and the pinned guest images. Local file checks only. */
+export async function vmStatus(home: string): Promise<{ vmctl: boolean; images: boolean; pins: string[]; present: string[] }> {
   const vm = process.env.NOXX_VM_DIR ? resolve(expand(process.env.NOXX_VM_DIR)) : join(homedir(), ".noxx-dev", "vm");
   let images: string[] = [];
   try {
@@ -227,15 +227,23 @@ export async function readiness(cfg: Extract<ControlConfig, { enabled: true }>):
   const pins: string[] = [];
   for (const f of ["pins.json", "pins-tirion.json"]) {
     try {
-      const j = JSON.parse(await readFile(join(cfg.home, "src", "noxx", "vm", f), "utf8")) as Record<string, unknown>;
+      const j = JSON.parse(await readFile(join(home, "src", "noxx", "vm", f), "utf8")) as Record<string, unknown>;
       if (typeof j["image"] === "string" && /^guest-v\d+$/.test(j["image"])) pins.push(j["image"]);
     } catch {
-      /* reported below */
+      /* reported by the caller */
     }
   }
+  const present = images.filter((i) => i.startsWith("guest-"));
+  return { vmctl: await exists(join(vm, "bin", "noxx-vmctl")), images: pins.length > 0 ? pins.every((p) => images.includes(p)) : present.length > 0, pins, present };
+}
+
+/** Local, read-only checks. Nothing here contacts the network, reads a secret or starts a VM. */
+export async function readiness(cfg: Extract<ControlConfig, { enabled: true }>): Promise<Check[]> {
+  const vms = await vmStatus(cfg.home);
+  const pins = vms.pins;
   const runsMode = await stat(cfg.runsDir).then((s) => (s.isDirectory() ? s.mode & 0o777 : -1)).catch(() => -1);
   const plansOk = await exists(cfg.plansDir, "dir");
-  const [vmctlOk, nodeOk, gitOk] = [await exists(join(vm, "bin", "noxx-vmctl")), await which("node"), await which("git")];
+  const [vmctlOk, nodeOk, gitOk] = [vms.vmctl, await which("node"), await which("git")];
   const checks: Check[] = [
     { id: "platform", label: "Apple silicon Mac", ok: process.platform === "darwin" && process.arch === "arm64", detail: `${process.platform}/${process.arch}. Disposable VMs need macOS Virtualization.framework on Apple silicon.`, requiredFor: "vm" },
     { id: "python", label: "Noxx runtime installed", ok: await exists(cfg.python), detail: (await exists(cfg.python)) ? "Virtualenv Python found in the Noxx checkout." : "No .venv in the Noxx checkout. Run scripts/noxx-setup.", requiredFor: "all" },
@@ -243,7 +251,7 @@ export async function readiness(cfg: Extract<ControlConfig, { enabled: true }>):
     { id: "node", label: "Node.js on PATH", ok: nodeOk, detail: nodeOk ? "Omega's local server runs on Node.js." : "Not found. Install Node.js 22.18 or later.", requiredFor: "all" },
     { id: "git", label: "git on PATH", ok: gitOk, detail: gitOk ? "Used to pin the baseline and reconstruct candidate diffs." : "Not found. Run xcode-select --install.", requiredFor: "all" },
     { id: "vmctl", label: "VM launcher", ok: vmctlOk, detail: vmctlOk ? "noxx-vmctl is in the VM directory." : "Missing. Run scripts/noxx-setup --vm to build and verify it.", requiredFor: "vm" },
-    { id: "images", label: "Guest images", ok: pins.length > 0 ? pins.every((p) => images.includes(p)) : images.some((i) => i.startsWith("guest-")), detail: pins.length ? `Pinned: ${pins.join(", ")}. Present: ${images.filter((i) => i.startsWith("guest-")).join(", ") || "none"}.${pins.every((p) => images.includes(p)) ? "" : " Run scripts/noxx-setup --vm."}` : "No image pins found in the Noxx checkout.", requiredFor: "vm" },
+    { id: "images", label: "Guest images", ok: vms.images, detail: pins.length ? `Pinned: ${pins.join(", ")}. Present: ${vms.present.join(", ") || "none"}.${vms.images ? "" : " Run scripts/noxx-setup --vm."}` : "No image pins found in the Noxx checkout.", requiredFor: "vm" },
     { id: "runs", label: "Runs directory is owner-only", ok: runsMode < 0 || runsMode === 0o700, detail: runsMode < 0 ? "Missing; it is created on first launch." : `mode ${runsMode.toString(8)}; the backend requires 700.`, requiredFor: "all" },
     { id: "plans", label: "Plans directory", ok: plansOk, detail: plansOk ? "Reviewed plan files are read from here." : "NOXX_PLANS_DIR does not exist.", requiredFor: "all" },
     { id: "gh", label: "GitHub CLI", ok: await which("gh"), detail: "Real GitHub issues are fetched with an authenticated gh (gh auth login). Fixture plans do not need it.", requiredFor: "real" },

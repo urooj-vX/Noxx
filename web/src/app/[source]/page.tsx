@@ -1,30 +1,28 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { headers } from "next/headers";
+import { notFound } from "next/navigation";
+import { Overview, type OverviewState } from "@/components/overview/overview";
 import { PlainTopBar } from "@/components/shell/topbar";
-import { WorkspaceSetup } from "@/components/shell/setup";
 import { EmptyState } from "@/components/ui/kit";
 import { StatusGlyph } from "@/components/ui/status";
 import type { RunView } from "@/lib/domain/model";
 import { runPlain } from "@/lib/domain/plain";
 import { day } from "@/lib/format";
 import { href } from "@/lib/nav";
-import { controlConfig } from "@/lib/server/control";
-import { featuredDemoHref } from "@/lib/server/featured";
+import { isLoopbackHost } from "@/lib/server/control";
 import { isConnected, workspaceMode } from "@/lib/server/mode";
 import { listRuns, loadRun, parseSource } from "@/lib/server/runs";
+import { modeNote, setupFacts, setupSteps } from "@/lib/server/setup";
 
 /**
- * /live opens the newest run directly: that is the workspace. /demo lists the recorded runs, so a
- * first-time visitor can choose which recorded story to explore.
+ * /live is the workspace overview: whether Noxx is set up, working or finished, and the one thing to do next.
+ * /demo lists the recorded runs, so a visitor can choose which recorded story to explore.
  */
 export default async function SourceHome({ params }: { params: Promise<{ source: string }> }) {
   const src = parseSource((await params).source);
   if (!src) notFound();
   const runs = await listRuns(src);
-  if (src === "live" && runs[0]) redirect(`/${src}/r/${encodeURIComponent(runs[0].id)}`);
-  // A first-time workspace with execution control goes straight to the guided New shift flow.
-  if (src === "live" && controlConfig().enabled) redirect("/live/launch");
   if (src === "demo" && runs.length) {
     const views = (await Promise.all(runs.map((r) => loadRun(src, r.id)))).filter((r): r is RunView => !!r);
     return (
@@ -33,7 +31,11 @@ export default async function SourceHome({ params }: { params: Promise<{ source:
         <main className="flex-1 overflow-y-auto">
           <div className="mx-auto max-w-[920px] px-5 py-8">
             <h1 className="text-[24px] font-semibold tracking-[-0.015em]">Recorded runs</h1>
-            <p className="mt-1.5 max-w-[620px] text-[14px] text-fg-2">Exported evidence from Noxx runs, replayed read-only. Nothing here is executing.</p>
+            <p className="mt-1.5 max-w-[620px] text-[14px] text-fg-2">Exported evidence from Noxx runs, replayed read-only. Nothing here is executing. Runs marked fixture used a deterministic test double instead of an AI model.</p>
+            <Link href="/tour" className="group mt-5 flex items-center gap-4 rounded-xl border border-accent/45 bg-accent/[0.05] px-5 py-4 hover:bg-accent/[0.09]">
+              <span className="min-w-0 flex-1"><span className="block text-[15px] font-medium text-fg">New here? Take the guided tour of a real repair</span><span className="block text-[13px] text-fg-3">Six short chapters, from the GitHub issue to the verified fix and the report.</span></span>
+              <ArrowRight size={16} className="shrink-0 text-fg-2 transition-transform group-hover:translate-x-0.5" aria-hidden />
+            </Link>
             <ul className="mt-6 divide-y divide-line overflow-hidden rounded-lg border border-line bg-s1">
               {views.map((r) => {
                 const plain = runPlain(r);
@@ -69,13 +71,19 @@ export default async function SourceHome({ params }: { params: Promise<{ source:
       </>
     );
   }
-  // The local workspace with nothing to show: say why in plain words, and what to do next.
+  // The local workspace: one overview whose first sentence and action follow from the workspace's real state.
   const mode = await workspaceMode();
+  const loopback = isLoopbackHost((await headers()).get("host"));
+  const canStart = mode.kind === "control" && loopback;
+  let state: OverviewState;
+  if (runs.length) state = { kind: "runs", runs: (await Promise.all(runs.slice(0, 8).map((r) => loadRun("live", r.id)))).filter((r): r is RunView => !!r), canStart };
+  else if (canStart) state = { kind: "ready" };
+  else state = { kind: "setup", steps: setupSteps(await setupFacts(loopback)), note: modeNote(mode, undefined) };
   return (
     <>
-      <PlainTopBar title="Set up" source={src} connected={isConnected(mode)} />
+      <PlainTopBar title="Overview" source={src} connected={isConnected(mode)} />
       <main className="flex-1 overflow-y-auto">
-        <WorkspaceSetup mode={mode} where="workspace" demoHref={await featuredDemoHref()} />
+        <Overview state={state} />
       </main>
     </>
   );

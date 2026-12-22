@@ -43,7 +43,7 @@ fi
 mkdir -p "$NOXX_RUNS_DIR" "$NOXX_PLANS_DIR"
 chmod 700 "$NOXX_RUNS_DIR" "$NOXX_PLANS_DIR"
 
-echo "Noxx workspace:  http://127.0.0.1:$PORT/live/launch"
+echo "Noxx workspace:  http://127.0.0.1:$PORT/live"
 echo "  runtime  $NOXX_HOME"
 echo "  runs     $NOXX_RUNS_DIR"
 echo "  plans    $NOXX_PLANS_DIR"
