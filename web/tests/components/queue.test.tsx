@@ -127,8 +127,8 @@ describe("IssueQueue across all recorded runs", () => {
     expect(within(table()).getByRole("columnheader", { name: "Run" })).toBeTruthy();
     expect(bodyRows()).toHaveLength(all.length);
     fireEvent.click(screen.getByRole("radio", { name: /^Reproduced and fixed/ }));
-    expect(bodyRows()).toHaveLength(1);
-    expect(within(bodyRows()[0]!).getByText("inventory-fixed-gate-ok")).toBeTruthy();
+    expect(bodyRows()).toHaveLength(2);
+    expect(bodyRows().map((r) => within(r).getByText(/^(inventory-fixed-gate-ok|semver-real-repair)$/).textContent).sort()).toEqual(["inventory-fixed-gate-ok", "semver-real-repair"]);
   });
 
   it("says so when there are no issues at all", () => {

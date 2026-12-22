@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { homeActions } from "@/lib/home";
+import { homePaths } from "@/lib/home";
 import { isConnected, modeFrom, runtimeInstalled } from "@/lib/server/mode";
 
 const state = {
@@ -51,24 +51,29 @@ describe("workspace mode", () => {
 });
 
 describe("home entry paths", () => {
-  const demo = "/demo/r/featured";
+  const tour = "/tour";
   const guide = "https://example.invalid/guide";
-  it("a first-time visitor sees the recording first, and setup second", () => {
-    const a = homeActions({ kind: "first-time", canStart: false }, demo, guide);
-    expect(a.primary).toEqual({ label: "Watch a recorded run", href: demo });
-    expect(a.secondary).toEqual({ label: "Set up on your Mac", href: "/live" });
+  it("path A is always the recorded tour, and needs nothing", () => {
+    for (const v of [{ kind: "public" as const }, { kind: "first-time" as const, canStart: false }, { kind: "returning" as const, status: "x" }]) {
+      expect(homePaths(v, tour, guide).explore.cta).toEqual({ label: "Start the tour", href: tour });
+    }
+  });
+  it("a first-time visitor on a Mac without a workspace is offered guided setup", () => {
+    const a = homePaths({ kind: "first-time", canStart: false }, tour, guide);
+    expect(a.own.cta).toEqual({ label: "Set up Noxx on this Mac", href: "/live/setup" });
+    expect(a.header.href).toBe("/live/setup");
   });
   it("with execution control on, the next step is the first shift, not setup", () => {
-    expect(homeActions({ kind: "first-time", canStart: true }, demo, guide).secondary).toEqual({ label: "Start your first shift", href: "/live/launch" });
+    expect(homePaths({ kind: "first-time", canStart: true }, tour, guide).own.cta).toEqual({ label: "Start your first night shift", href: "/live/launch" });
   });
-  it("a returning user goes straight back to their latest run", () => {
-    const a = homeActions({ kind: "returning", latestHref: "/live/r/night-1" }, demo, guide);
-    expect(a.primary).toEqual({ label: "Open workspace", href: "/live/r/night-1" });
-    expect(a.header).toEqual(a.primary);
+  it("a returning user goes straight back to their workspace, with the latest status", () => {
+    const a = homePaths({ kind: "returning", status: "Latest shift: Fix verified." }, tour, guide);
+    expect(a.own.cta).toEqual({ label: "Open your workspace", href: "/live" });
+    expect(a.own.body).toBe("Latest shift: Fix verified.");
   });
   it("the public site never links the workspace; its second path is the external guide", () => {
-    const a = homeActions({ kind: "public" }, demo, guide);
-    expect([a.primary, a.secondary, a.header].some((x) => x.href.startsWith("/live"))).toBe(false);
-    expect(a.secondary).toEqual({ label: "Run it on your Mac", href: guide, external: true });
+    const a = homePaths({ kind: "public" }, tour, guide);
+    expect([a.explore.cta, a.own.cta, a.header].some((x) => x.href.startsWith("/live"))).toBe(false);
+    expect(a.own.cta).toEqual({ label: "Read the setup guide", href: guide, external: true });
   });
 });

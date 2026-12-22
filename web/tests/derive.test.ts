@@ -2,10 +2,20 @@ import { describe, expect, it } from "vitest";
 import { listRuns, loadRun, loadCandidateFiles } from "@/lib/server/runs";
 
 describe("recorded evidence → view model", () => {
-  it("discovers the four recorded runs", async () => {
+  it("discovers the five recorded runs; only the six-hour run carries real model inference", async () => {
     const runs = await listRuns("demo");
-    expect(runs.map((r) => r.id).sort()).toEqual(["inventory-crash-recovery", "inventory-fixed-gate-ok", "inventory-watch-mode", "semver-161-real-issue"]);
-    for (const r of runs) expect(r.inference === "real").toBe(false);
+    expect(runs.map((r) => r.id).sort()).toEqual(["inventory-crash-recovery", "inventory-fixed-gate-ok", "inventory-watch-mode", "semver-161-real-issue", "semver-real-repair"]);
+    expect(runs.filter((r) => r.inference === "real").map((r) => r.id)).toEqual(["semver-real-repair"]);
+  });
+
+  it("real six-hour run: fixed and verified, and its one scrubbed record is redacted, not failed", async () => {
+    const run = (await loadRun("demo", "semver-real-repair"))!;
+    expect(run.status).toBe("completed");
+    expect(run.repo.label).toBe("urooj-vX/python-semanticversion");
+    expect(run.issues[0]!.productOutcome).toBe("reproduced and fixed");
+    expect(run.issues[0]!.excludedRecords).toEqual([]);
+    expect(run.integrity.problems).toEqual([]);
+    expect(run.integrity.redacted).toEqual(["queue.d/1.json"]);
   });
 
   it("gate-ok run: every proof item verified, all seals verify", async () => {

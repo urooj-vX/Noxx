@@ -261,7 +261,7 @@ export function HandoverReport({ h, files, links }: { h: Handover; files: Record
         <h1 className="mt-3 text-balance text-[clamp(26px,3.4vw,36px)] font-semibold leading-[1.1] tracking-[-0.025em]">{h.summary.headline}</h1>
         <p className="mt-2 max-w-[680px] text-[15px] leading-snug text-fg-2">{h.summary.explanation}</p>
         <p className="mt-3 text-[13px] text-fg-3">
-          {h.repoUrl ? <a href={h.repoUrl} target="_blank" rel="noreferrer noopener" className="text-fg-2 hover:text-fg">{h.repo}</a> : h.repo} · <span className="font-mono">{h.runId}</span> · {h.window.start} → {h.window.end}
+          {h.repoUrl ? <a href={h.repoUrl} target="_blank" rel="noreferrer noopener" className="text-fg-2 underline decoration-line-strong underline-offset-4 hover:text-fg">{h.repo}</a> : h.repo} · <span className="font-mono">{h.runId}</span> · {h.window.start} → {h.window.end}
         </p>
       </header>
 
