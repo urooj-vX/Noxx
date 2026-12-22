@@ -28,16 +28,16 @@ class ProbeCliTests(unittest.TestCase):
         self.gemini_key = d / "gemini.key"
         self.gemini_key.write_text("AIza" + "0" * 35 + "\n")
         os.chmod(self.gemini_key, 0o600)
-        # Point both providers' quota files at the temporary directory, never the operator's home.
-        self.providers = {name: (prof, self.quota / f"{name}.json", limit)
-                          for name, (prof, _q, limit) in probe.PROVIDERS.items()}
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
     def run_main(self, *argv: str) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(probe, "PROVIDERS", self.providers), mock.patch.object(sys, "argv", ["probe", *argv]), \
+        # Both providers' quota files point at the temporary directory, never the operator's home.
+        with mock.patch.object(probe, "QUOTA_FILE", self.quota / "openrouter.json"), \
+                mock.patch.object(probe, "GEMINI_QUOTA_FILE", self.quota / "gemini.json"), \
+                mock.patch.object(sys, "argv", ["probe", *argv]), \
                 mock.patch.object(probe.ProviderService, "open", side_effect=AssertionError("would send")), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             try:

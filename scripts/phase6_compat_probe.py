@@ -34,10 +34,11 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from noxx.vm.provider_broker import Budget, ProviderService, gemini_free, openrouter_free  # noqa: E402
 
-QUOTA_DIR = Path.home() / ".noxx-dev" / "provider-quota"
-# The same per-provider quota files and daily limits as a night-shift run (stage_cli).
-PROVIDERS = {"openrouter": (openrouter_free, QUOTA_DIR / "openrouter.json", 45),
-             "gemini": (gemini_free, QUOTA_DIR / "gemini.json", 20)}
+QUOTA_FILE = Path.home() / ".noxx-dev" / "provider-quota" / "openrouter.json"
+GEMINI_QUOTA_FILE = Path.home() / ".noxx-dev" / "provider-quota" / "gemini.json"
+# The same per-provider quota files and daily limits as a night-shift run (stage_cli). Quota files are looked up
+# by name when the probe runs.
+PROVIDERS = {"openrouter": (openrouter_free, "QUOTA_FILE", 45), "gemini": (gemini_free, "GEMINI_QUOTA_FILE", 20)}
 TOOLS = [{"type": "function", "function": {
     "name": "read_slice", "description": "Read a file of the repository.",
     "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"],
@@ -65,7 +66,8 @@ def main() -> int:
     if a.provider == "gemini" and not a.no_billing:
         ap.error("gemini needs --free-tier-no-billing-confirmed: the free tier is free only while the key's project "
                  "has no billing account linked, which no API call can prove")
-    profile_of, quota_file, daily_limit = PROVIDERS[a.provider]
+    profile_of, quota_name, daily_limit = PROVIDERS[a.provider]
+    quota_file = globals()[quota_name]
     budget = Budget(max_requests=1, max_consecutive_rate_limited=1, max_input_tokens=20_000,
                     max_output_tokens=a.max_tokens, max_tokens_per_request=a.max_tokens, max_seconds=300.0)
     svc = ProviderService.real(profile_of(a.model, a.key_file), budget, quota_file=quota_file, daily_limit=daily_limit)
