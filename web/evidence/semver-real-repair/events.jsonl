@@ -1,0 +1,84 @@
+{"event": "driver_started", "mode": "watch", "pid": 96203, "plan_sha256": "7a44b23b21dd5c69fb1e358d83f335a59646376d0c49293eec9de794fa231bfe", "provider_mode": "gemini", "real_inference": true, "resumed": false, "t": 1797912395.347, "ts": "2026-12-22T04:06:35Z", "vm_state": {"ledger": [], "runs": []}}
+{"event": "omega_started", "pid": 96206, "serve_log": "serve-1.log", "t": 1797912397.916, "ts": "2026-12-22T04:06:37Z", "url": "http://127.0.0.1:53962"}
+{"deadline": "2026-12-22T10:06:35Z", "event": "watch_started", "fixture": false, "label": "noxx", "max_issues": 5, "poll_seconds": 300, "remaining_seconds": 21596.2, "repo": "urooj-vX/python-semanticversion", "resumed_watch": false, "t": 1797912399.152, "ts": "2026-12-22T04:06:39Z"}
+{"body_sha256": "7a695aff2348056e1e1c1ad9fc11f6da709f0be6a10d9ee719bf17fd23e28186", "event": "issue_queued", "issue": 1, "record_sha256": "ce62ee9f23759c84cc4b6601038c5a0ef816606848d848e0c16a87fc60ecaa63", "t": 1797912400.699, "ts": "2026-12-22T04:06:40Z", "url": "https://github.com/urooj-vX/python-semanticversion/issues/1"}
+{"event": "watch_poll", "http": 200, "new": [1], "next_poll": "2026-12-22T04:11:39Z", "queued_total": 1, "ratelimit_remaining": 4879, "t": 1797912400.701, "ts": "2026-12-22T04:06:40Z"}
+{"baseline": "41e0117eeaeb62866a639d238d8a210c23fc61d1", "event": "issue_admitted", "issue": 1, "max_requests": 18, "queue_max_requests": 18, "t": 1797912400.915, "ts": "2026-12-22T04:06:40Z"}
+{"event": "omega_run_started", "idempotency_key": "six-hour-watch-20261222-issue-1-d1", "issue": 1, "omega_run_id": "workflow_run_5e2f51e2-8925-4e5d-a80c-00e71e84a294", "t": 1797912400.945, "thread": "six-hour-watch-20261222-issue-1", "ts": "2026-12-22T04:06:40Z"}
+{"event": "omega_run_finished", "issue": 1, "omega_run_id": "workflow_run_5e2f51e2-8925-4e5d-a80c-00e71e84a294", "status": "succeeded", "steps": [["input", "succeeded"], ["triage", "succeeded"], ["reproduce", "succeeded"], ["repair", "succeeded"], ["verify", "succeeded"], ["final", "succeeded"]], "t": 1797912781.687, "ts": "2026-12-22T04:13:01Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T04:18:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797912782.531, "ts": "2026-12-22T04:13:02Z"}
+{"event": "idle_started", "next_poll": "2026-12-22T04:18:01Z", "reason": "no eligible queued issue; waiting for the next poll", "t": 1797912782.532, "ts": "2026-12-22T04:13:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T04:23:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797913082.544, "ts": "2026-12-22T04:18:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T04:28:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797913382.655, "ts": "2026-12-22T04:23:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T04:33:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797913682.606, "ts": "2026-12-22T04:28:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T04:38:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797913982.612, "ts": "2026-12-22T04:33:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T04:43:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797914282.611, "ts": "2026-12-22T04:38:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T04:48:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797914582.635, "ts": "2026-12-22T04:43:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T04:53:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797914882.601, "ts": "2026-12-22T04:48:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T04:58:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797915182.622, "ts": "2026-12-22T04:53:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T05:03:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797915482.655, "ts": "2026-12-22T04:58:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T05:08:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797915782.674, "ts": "2026-12-22T05:03:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T05:13:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797916082.676, "ts": "2026-12-22T05:08:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T05:18:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797916382.818, "ts": "2026-12-22T05:13:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T05:23:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797916682.592, "ts": "2026-12-22T05:18:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T05:28:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797916982.647, "ts": "2026-12-22T05:23:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T05:33:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797917283.542, "ts": "2026-12-22T05:28:03Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T05:38:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797917582.613, "ts": "2026-12-22T05:33:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T05:43:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797917882.542, "ts": "2026-12-22T05:38:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T05:48:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797918182.748, "ts": "2026-12-22T05:43:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T05:53:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797918482.671, "ts": "2026-12-22T05:48:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T05:58:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797918782.631, "ts": "2026-12-22T05:53:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T06:03:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797919082.873, "ts": "2026-12-22T05:58:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T06:08:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797919382.801, "ts": "2026-12-22T06:03:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T06:13:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797919682.736, "ts": "2026-12-22T06:08:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T06:18:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797919982.738, "ts": "2026-12-22T06:13:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T06:23:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797920282.766, "ts": "2026-12-22T06:18:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T06:28:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797920582.693, "ts": "2026-12-22T06:23:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T06:33:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797920883.077, "ts": "2026-12-22T06:28:03Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T06:38:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797921182.713, "ts": "2026-12-22T06:33:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T06:43:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797921482.697, "ts": "2026-12-22T06:38:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T06:48:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797921782.719, "ts": "2026-12-22T06:43:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T06:53:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797922082.812, "ts": "2026-12-22T06:48:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T06:58:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797922382.885, "ts": "2026-12-22T06:53:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T07:03:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797922682.867, "ts": "2026-12-22T06:58:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T07:08:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797922982.796, "ts": "2026-12-22T07:03:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T07:13:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797923282.85, "ts": "2026-12-22T07:08:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T07:18:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797923582.85, "ts": "2026-12-22T07:13:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T07:23:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797923882.841, "ts": "2026-12-22T07:18:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T07:28:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797924182.888, "ts": "2026-12-22T07:23:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T07:33:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797924482.851, "ts": "2026-12-22T07:28:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T07:38:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797924782.781, "ts": "2026-12-22T07:33:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T07:43:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797925082.795, "ts": "2026-12-22T07:38:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T07:48:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797925382.96, "ts": "2026-12-22T07:43:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T07:53:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797925682.949, "ts": "2026-12-22T07:48:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T07:58:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797925982.927, "ts": "2026-12-22T07:53:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T08:03:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797926282.837, "ts": "2026-12-22T07:58:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T08:08:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797926582.746, "ts": "2026-12-22T08:03:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T08:13:01Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797926882.815, "ts": "2026-12-22T08:08:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T08:18:02Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797927182.875, "ts": "2026-12-22T08:13:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T08:23:02Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797927482.814, "ts": "2026-12-22T08:18:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T08:28:02Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797927782.97, "ts": "2026-12-22T08:23:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T08:33:02Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797928082.884, "ts": "2026-12-22T08:28:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T08:38:02Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797928383.021, "ts": "2026-12-22T08:33:03Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T08:43:02Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797928682.85, "ts": "2026-12-22T08:38:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T08:48:02Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797928982.897, "ts": "2026-12-22T08:43:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T08:53:02Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797929283.036, "ts": "2026-12-22T08:48:03Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T08:58:02Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797929583.043, "ts": "2026-12-22T08:53:03Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T09:03:02Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797929882.895, "ts": "2026-12-22T08:58:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T09:08:02Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797930183.024, "ts": "2026-12-22T09:03:03Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T09:13:02Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797930483.027, "ts": "2026-12-22T09:08:03Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T09:18:02Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797930782.981, "ts": "2026-12-22T09:13:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T09:23:02Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797931083.01, "ts": "2026-12-22T09:18:03Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T09:28:02Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797931382.972, "ts": "2026-12-22T09:23:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T09:33:02Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797931683.087, "ts": "2026-12-22T09:28:03Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T09:38:02Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797931983.012, "ts": "2026-12-22T09:33:03Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T09:43:02Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797932283.033, "ts": "2026-12-22T09:38:03Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T09:48:02Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797932583.09, "ts": "2026-12-22T09:43:03Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T09:53:02Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797932882.963, "ts": "2026-12-22T09:48:02Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T09:58:02Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797933183.013, "ts": "2026-12-22T09:53:03Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T10:03:02Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797933483.052, "ts": "2026-12-22T09:58:03Z"}
+{"event": "watch_poll", "http": 304, "new": [], "next_poll": "2026-12-22T10:08:02Z", "queued_total": 1, "ratelimit_remaining": 5000, "t": 1797933783.066, "ts": "2026-12-22T10:03:03Z"}
+{"event": "idle_ended", "seconds": 21212.8, "t": 1797933995.357, "ts": "2026-12-22T10:06:35Z"}
+{"deadline": "2026-12-22T10:06:35Z", "event": "watch_finished", "polls": 72, "queued_total": 1, "reason": "duration_reached", "results": {"1": "done"}, "t": 1797933995.363, "ts": "2026-12-22T10:06:35Z"}
+{"event": "omega_stopped", "pid": 96206, "t": 1797933996.014, "ts": "2026-12-22T10:06:36Z"}
+{"cancelled": false, "event": "driver_finished", "morning_report": "$STATE/morning-report.md", "results": {"1": "done"}, "t": 1797933996.022, "ts": "2026-12-22T10:06:36Z", "vm_state": {"ledger": [], "runs": []}}

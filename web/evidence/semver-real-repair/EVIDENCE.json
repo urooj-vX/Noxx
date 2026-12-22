@@ -1,0 +1,93 @@
+{
+  "bundle": "semver-real-repair",
+  "label": "Six-hour watch on a real GitHub issue: Gemini free tier repaired it and the fix was verified in a fresh VM",
+  "source_state_dir": "runs/six-hour-watch-20261222",
+  "exported_at": "2026-12-22T11:15:48.034Z",
+  "note": "Recorded Noxx run exported for demo mode. Files are byte-identical to the originals except where scrubbed is true.",
+  "files": [
+    {
+      "path": "events.jsonl",
+      "original_sha256": "933637d19499ad397012b24db9c17da62eace14e62fa1e28c1179ff86ae6107c",
+      "exported_sha256": "933637d19499ad397012b24db9c17da62eace14e62fa1e28c1179ff86ae6107c",
+      "scrubbed": false
+    },
+    {
+      "path": "morning-report.json",
+      "original_sha256": "01cdd6645dacc94ba3acb237ad62c467456a3d7ae6c7c14dfc84c2912f066984",
+      "exported_sha256": "01cdd6645dacc94ba3acb237ad62c467456a3d7ae6c7c14dfc84c2912f066984",
+      "scrubbed": false
+    },
+    {
+      "path": "morning-report.md",
+      "original_sha256": "584ef28b8c7255b3057702f53d845378bb849f5e0d65e4d9763b0f1a822cfbd4",
+      "exported_sha256": "584ef28b8c7255b3057702f53d845378bb849f5e0d65e4d9763b0f1a822cfbd4",
+      "scrubbed": false
+    },
+    {
+      "path": "watch.json",
+      "original_sha256": "1f0c936cd15f84012d5c763e430ee7c367bc3d9b2da19b32a163f2853ca591e6",
+      "exported_sha256": "1f0c936cd15f84012d5c763e430ee7c367bc3d9b2da19b32a163f2853ca591e6",
+      "scrubbed": false
+    },
+    {
+      "path": "queue.d/1.json",
+      "original_sha256": "4f52d3f2df5fccb902b49ea9eedb08fd769d79cab39ec84302424382400f89b8",
+      "exported_sha256": "37ae6fb7148150c38b751f90c61da3aea4ce07e5eb4e6de883271c9bab8a6d6a",
+      "scrubbed": true
+    },
+    {
+      "path": "dispatch/1.1.json",
+      "original_sha256": "b7fbcfc4a39405f645d0330139885f97b0fd87c6573975c1634bbc1463b8ac12",
+      "exported_sha256": "b7fbcfc4a39405f645d0330139885f97b0fd87c6573975c1634bbc1463b8ac12",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/1/report.json",
+      "original_sha256": "c13ec8183cb647062ff1db787a5d9bb5bb74e9b29d44e5db213ab4e62f500116",
+      "exported_sha256": "c13ec8183cb647062ff1db787a5d9bb5bb74e9b29d44e5db213ab4e62f500116",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/1/budget.json",
+      "original_sha256": "6057d5ff51ce0a420946472d9e0d1a241260fbd0434cd4e176a3fcaaf32b1a7f",
+      "exported_sha256": "6057d5ff51ce0a420946472d9e0d1a241260fbd0434cd4e176a3fcaaf32b1a7f",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/1/stages/repair.json",
+      "original_sha256": "64ba2728b6c35701a6cc91d71af559e2bc845807cee75f8eb465c3029e3d3dc2",
+      "exported_sha256": "64ba2728b6c35701a6cc91d71af559e2bc845807cee75f8eb465c3029e3d3dc2",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/1/stages/reproduce.json",
+      "original_sha256": "108d7a527c32239017b280e0d745db6e1dee01527578f78e93bf38468ffb3852",
+      "exported_sha256": "108d7a527c32239017b280e0d745db6e1dee01527578f78e93bf38468ffb3852",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/1/stages/triage.json",
+      "original_sha256": "81a99509d78f00d4f43052402601dc9b5596814020f5bb6c770138b1f0be1343",
+      "exported_sha256": "81a99509d78f00d4f43052402601dc9b5596814020f5bb6c770138b1f0be1343",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/1/stages/verify.json",
+      "original_sha256": "61b3a3fe9158ab22279714896c43efa77b900705c575e1d7cd1174febd4df4a9",
+      "exported_sha256": "61b3a3fe9158ab22279714896c43efa77b900705c575e1d7cd1174febd4df4a9",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/1/attempts/1.finished.json",
+      "original_sha256": "5af0947e47142d246e8f8bcec51647da8ecb7db8709a685ac623cbef5cf29ff5",
+      "exported_sha256": "5af0947e47142d246e8f8bcec51647da8ecb7db8709a685ac623cbef5cf29ff5",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/1/attempts/1.started.json",
+      "original_sha256": "53ab584443349767f2ad42982edf6da8c639858c9adc30c9cf4bc98e51cdd31e",
+      "exported_sha256": "53ab584443349767f2ad42982edf6da8c639858c9adc30c9cf4bc98e51cdd31e",
+      "scrubbed": false
+    }
+  ]
+}
