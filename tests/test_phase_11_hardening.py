@@ -120,3 +120,19 @@ class ProviderPacingTests(unittest.TestCase):
             sc._provider({**base, "provider": orr}, store)
         self.assertEqual([c.args[1].min_interval for c in real.call_args_list], [20.0, 45.0, pb.Budget.min_interval])
         self.assertEqual([c.args[1].max_requests for c in real.call_args_list], [18, 18, 18])
+
+
+class GeminiKeyFormatTests(unittest.TestCase):
+    """Phase 12: Gemini accepts the classic API key and the newer two-letter-prefix auth key, nothing else."""
+
+    def test_U_both_google_key_formats_are_accepted_and_header_breaking_content_is_refused(self):
+        import re
+        from noxx.vm import provider_broker as pb
+        pat = pb.gemini_free("gemini-helium", None).key_pattern
+        for good in ("AIza" + "A" * 35, "AQ." + "Ab0_-" * 10, "Xy." + "z" * 30, "AQ." + "a" * 200):
+            self.assertTrue(re.fullmatch(pat, good), good[:8])
+        for bad in ("AIza" + "A" * 34, "AQ." + "a" * 29, "AQ." + "a" * 201, "AQA." + "a" * 40, "A." + "a" * 40,
+                    "AQ." + "a" * 40 + "\r\nX-Evil: 1", "AQ." + "a" * 40 + " ", "AQ.." + "a" * 40,
+                    "AQ." + "a" * 20 + "." + "a" * 20, "sk-or-v1-" + "0" * 64, "AQ." + "a" * 40 + "\n"):
+            self.assertIsNone(re.fullmatch(pat, bad), repr(bad[:12]))
+        self.assertEqual(pb.openrouter_free("x/y:free", None).key_pattern, r"^sk-or-v1-[0-9a-f]{64}$")

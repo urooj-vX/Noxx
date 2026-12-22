@@ -137,7 +137,9 @@ def gemini_free(model: str, key_file: Path | None) -> ProviderProfile:
         raise ProviderError("gemini profile needs one fixed 'gemini-…' model id (no '-latest' alias)")
     return ProviderProfile(
         name="gemini", host="generativelanguage.googleapis.com", base_path="/v1beta/openai", model=model,
-        key_file=key_file, key_pattern=r"^AIza[0-9A-Za-z_\-]{35}$")
+        # Two key formats: the classic API key (AIza + 35) and Google's newer auth key, a two-letter prefix and a
+        # dot. Neither allows a character that could break out of the Authorization header.
+        key_file=key_file, key_pattern=r"^(?:AIza[0-9A-Za-z_\-]{35}|[A-Za-z]{2}\.[0-9A-Za-z_\-]{30,200})$")
 
 
 @dataclasses.dataclass(frozen=True)
