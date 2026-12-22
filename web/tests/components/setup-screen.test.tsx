@@ -3,7 +3,6 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import "./setup";
 import { SETUP_STEPS, WorkspaceSetup, WORKSPACE_URL } from "@/components/shell/setup";
-import type { WorkspaceMode } from "@/lib/server/mode";
 
 const current = () => screen.getAllByRole("listitem").find((li) => li.getAttribute("aria-current") === "step");
 
