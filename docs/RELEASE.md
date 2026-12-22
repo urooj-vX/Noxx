@@ -17,11 +17,11 @@ claims hackathon compliance: the official rules have not been confirmed by the o
   seven Phase 6 to 8 commits at the start of the feature branch, all published before this rule. They are kept
   as they are, and the README's "AI tools used" section discloses this.
 - [x] CI is green on macOS: Omega build, backend suite, workspace type check, lint, tests and build.
-- [ ] The SonarQube Cloud quality gate passes on the pull request. Coverage on new code is 81.4%, which passes. The
-  only failing condition is security: 18 vulnerabilities, all revalidated against the release candidate. One is
-  fixed in code. The other 17 need the maintainer's decision (`docs/security/SONAR_FINDINGS_REVIEW.md`).
-- [ ] The maintainer approves the merge of PR #1.
-- [ ] The quality gate passes on `main` after the merge. The hackathon requires this.
+- [x] The 18 SonarQube Cloud findings are resolved: one fixed in code, 16 marked False positive and one accepted, each
+  with its evidence, as approved by the maintainer (`docs/security/SONAR_FINDINGS_REVIEW.md`).
+- [x] The maintainer approved the merge. PR #1 was merged on 2026-12-22 as a fast-forward of `main` to `b634292`.
+- [x] The quality gate passes on `main` (analysis of `b634292`: new-code coverage 81.5%, every rating A), with the
+  gate unchanged.
 - [x] The repository has an open-source licence: MIT (`LICENSE`), chosen by the maintainer.
 
 **Real execution**

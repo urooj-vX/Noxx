@@ -14,7 +14,17 @@ Each finding below was read against its code and judged on four questions:
 - what validation already applies;
 - what an attacker could gain.
 
-None of the statuses has been changed in SonarQube Cloud. Each change needs the maintainer's approval.
+**Resolution (2026-12-22, approved by the maintainer).** The classifications below were applied in SonarQube Cloud
+through the API with a short-lived personal token, after re-reading each flagged line in the release candidate.
+Every finding has its own justification comment.
+- 16 are marked **False positive**: #2–14 and #16–18.
+- #1 is marked **Accept**.
+- #15 was fixed in code (`f2707ca`) and closed by the analysis.
+
+The fix for #15 changed the line that #13 was raised on. SonarQube Cloud therefore closed #13 as "fixed" and raised
+the same path finding again as a new issue on the same `os.chmod` statement (`vm_fetch_tirion.py:135`). That issue
+received #13's approved False positive classification, with a comment explaining the move. No other finding was
+changed, and the quality gate was not modified.
 
 SonarQube Cloud offers two resolutions for a vulnerability:
 - **False positive:** the finding is wrong for this code; the vulnerability it describes does not exist.
@@ -98,7 +108,25 @@ are already guarded by `load_plan`'s validation and by the loop's two independen
 silence the analyser, for example by wrapping values in a no-op sanitiser, would hide the analysis rather than
 improve the code, so it was not done.
 
-## Quality gate on pull request #1 (analysis of `5007897`)
+## Quality gate on main
+
+After PR #1 was merged (fast-forward of `main` to `b634292`), the CI analysis of `main` on 2026-12-22 passed the
+unchanged gate:
+
+| Condition | Threshold | Value | Status |
+|---|---|---|---|
+| Security rating on new code | A | A | passing |
+| Reliability rating on new code | A | A | passing |
+| Maintainability rating on new code | A | A | passing |
+| Coverage on new code | ≥ 80% | 81.5% | passing |
+| Duplicated lines on new code | ≤ 3% | 0.4% | passing |
+| Security hotspots reviewed | 100% | 100% | passing |
+
+The gate judges new code. Outside it, `main` still reports 23 vulnerabilities and 7 bugs in code from before the new-code
+period (created 19–21 December, mostly operator scripts under `scripts/` and `vm/`). They were not part of this review
+and have not been triaged or changed.
+
+## Quality gate on pull request #1 before the resolution (analysis of `5007897`)
 
 | Condition | Threshold | Value | Status |
 |---|---|---|---|
