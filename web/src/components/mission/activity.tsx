@@ -66,7 +66,7 @@ export function EventStream({ run }: { run: RunView }) {
               onClick={() => setCat(c.id)}
               className={`h-7 shrink-0 rounded-md px-2 text-[12px] transition-colors ${cat === c.id ? "bg-s3 text-fg" : "text-fg-3 hover:text-fg"}`}
             >
-              {c.label} <span className="font-mono text-[11px] text-fg-3">{counts[c.id] ?? 0}</span>
+              {c.label} <span className={`font-mono text-[11px] ${cat === c.id ? "text-fg-2" : "text-fg-3"}`}>{counts[c.id] ?? 0}</span>
             </button>
           ))}
         </div>

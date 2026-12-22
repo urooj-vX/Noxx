@@ -4,7 +4,7 @@ import { Hash } from "@/components/ui/copy";
 
 function Terminal({ text, empty }: { text: string | null | undefined; empty: string }) {
   return text ? (
-    <pre className="max-h-[260px] min-h-[120px] overflow-auto rounded-md border border-line bg-canvas p-3 font-mono text-[11.5px] leading-relaxed text-fg-2">{text.trimEnd()}</pre>
+    <pre tabIndex={0} role="region" aria-label="Command output" className="max-h-[260px] min-h-[120px] overflow-auto rounded-md border border-line bg-canvas p-3 font-mono text-[11.5px] leading-relaxed text-fg-2">{text.trimEnd()}</pre>
   ) : (
     <div className="flex min-h-[120px] items-center justify-center rounded-md border border-dashed border-line text-[12.5px] text-fg-3">{empty}</div>
   );

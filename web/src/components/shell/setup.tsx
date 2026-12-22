@@ -9,7 +9,7 @@ export const WORKSPACE_URL = "http://127.0.0.1:4400/live/launch";
 function Cmd({ children }: { children: string }) {
   return (
     <div className="mt-2 flex items-center gap-2 rounded-md border border-line bg-canvas py-1.5 pl-3 pr-1.5">
-      <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-[12px] text-fg-2">{children}</code>
+      <code tabIndex={0} className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-sm font-mono text-[12px] text-fg-2">{children}</code>
       <CopyButton value={children} label="Copy command" />
     </div>
   );
