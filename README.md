@@ -138,18 +138,22 @@ that needs them.
 
 ### 5. (Optional) Build the disposable-VM backend
 
-The commands below are the ones in the review guide §3.1. Artifacts go to `$NOXX_VM_DIR`, default
+`scripts/noxx-setup --vm` runs all of these steps (guest-v4 and the Tirion guest-v5) and checks every hash against the
+pins; it verifies, and never replaces, a launcher or image that already exists. The individual commands are below
+(the same as the review guide §3.1). Use the project's interpreter (`.venv/bin/python`, Python 3.11+): the
+macOS system `python3` is 3.9 and cannot run `vm_fetch_tirion.py`. Artifacts go to `$NOXX_VM_DIR`, default
 `~/.noxx-dev/vm`, mode 0700, and are never committed. The image hashes must match `src/noxx/vm/pins.json`.
 
 ```bash
 export NOXX_VM_DIR=$HOME/.noxx-dev/vm; mkdir -p -m 700 $NOXX_VM_DIR/bin $NOXX_VM_DIR/images
 xcrun swiftc -O -swift-version 5 vm/vmctl.swift -o $NOXX_VM_DIR/bin/noxx-vmctl
 codesign -f -s - --entitlements vm/vmctl.entitlements $NOXX_VM_DIR/bin/noxx-vmctl
-python3 -I scripts/vm_fetch_alpine.py $NOXX_VM_DIR/images/alpine-3.25          # signed Alpine packages
-python3 -I scripts/vm_build_image.py $NOXX_VM_DIR/images/alpine-3.25 $NOXX_VM_DIR/images/guest-v4
+.venv/bin/python -I scripts/vm_fetch_alpine.py $NOXX_VM_DIR/images/alpine-3.25          # signed Alpine packages
+.venv/bin/python -I scripts/vm_build_image.py $NOXX_VM_DIR/images/alpine-3.25 $NOXX_VM_DIR/images/guest-v4
 ```
 
-A Swift build is not bit-reproducible across toolchains. If your launcher hash differs from `pins.json`,
+The pinned launcher reproduces bit for bit with Apple Swift 6.1.2, and the guest images reproduce from the
+signed Alpine packages (checked 2026-12-22). A Swift build is not bit-reproducible across toolchains. If your launcher hash differs from `pins.json`,
 the supervisor refuses it. Review the source and decide deliberately whether to pin your own build.
 
 ### 6. (Optional) Start a local Omega server
@@ -232,9 +236,9 @@ Build the Tirion guest image. The fetcher verifies the release with GnuPG **and*
 against `src/noxx/vm/tirion_pins.json`; nothing is executed on the host:
 
 ```bash
-python3 -I scripts/vm_fetch_alpine.py $NOXX_VM_DIR/images/alpine-3.25-v5 --with git
-python3 -I scripts/vm_fetch_tirion.py $NOXX_VM_DIR/tirion-v0.5.0.983          # needs gpg (brew install gnupg)
-python3 -I scripts/vm_build_image.py $NOXX_VM_DIR/images/alpine-3.25-v5 $NOXX_VM_DIR/images/guest-v5 \
+.venv/bin/python -I scripts/vm_fetch_alpine.py $NOXX_VM_DIR/images/alpine-3.25-v5 --with git
+.venv/bin/python -I scripts/vm_fetch_tirion.py $NOXX_VM_DIR/tirion-v0.5.0.983          # needs gpg (brew install gnupg)
+.venv/bin/python -I scripts/vm_build_image.py $NOXX_VM_DIR/images/alpine-3.25-v5 $NOXX_VM_DIR/images/guest-v5 \
     --tirion $NOXX_VM_DIR/tirion-v0.5.0.983                                    # must match src/noxx/vm/pins-tirion.json
 ```
 
@@ -242,9 +246,9 @@ The free model key never enters the repository, the environment, the command lin
 at https://openrouter.ai/keys (set a credit limit of 0), then store it in an owner-only file **outside** the repository:
 
 ```bash
-mkdir -p -m 700 ~/.config/noxx
-( umask 077; read -rs -p "OpenRouter key: " K; printf '%s\n' "$K" > ~/.config/noxx/openrouter.key; unset K ); echo
-python3 -I -B scripts/phase6_real_repair.py --key-file ~/.config/noxx/openrouter.key \
+mkdir -p -m 700 ~/.noxx-secrets
+( umask 077; read -rs -p "OpenRouter key: " K; printf '%s\n' "$K" > ~/.noxx-secrets/openrouter.key; unset K ); echo
+python3 -I -B scripts/phase6_real_repair.py --key-file ~/.noxx-secrets/openrouter.key \
     --model z-ai/glm-5.3:free --out "$TMPDIR/noxx-p6-real"                     # dry run: checks only, sends nothing
 ```
 

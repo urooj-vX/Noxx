@@ -19,7 +19,7 @@ needs the runtime on the same machine as the workspace.
 
 ## Requirements
 
-- A Mac with **Apple silicon** (developed and tested on macOS 15). Disposable VMs use Apple's
+- A Mac with **Apple silicon** running macOS 12 or later (the oldest release with the Virtualization APIs Noxx uses; only macOS 15 has been tested). The guest images and Tirion are arm64 Linux. Disposable VMs use Apple's
   Virtualization framework, so Intel Macs, Linux and Windows can only view the recorded demo.
 - About 2 GB free disk for the VM images, plus room for the repositories you run on.
 - **Python 3.11+**, **Node.js 22.18+**, **git**, and the Xcode Command Line Tools (`xcode-select --install`).
@@ -40,9 +40,18 @@ scripts/noxx-setup
 owner-only directories under `~/.noxx-dev`. It is safe to re-run. It needs no administrator rights and
 reads no credentials.
 
-At the end it prints a short readiness list. If the **VM launcher** or **guest image** line says "no", build
-the disposable-VM backend as described in the README ("Build the disposable-VM backend"). That step downloads
-and verifies the pinned Alpine and Tirion artifacts and needs the Xcode tools.
+At the end it prints a short readiness list. The first time, also build the disposable-VM backend:
+
+```bash
+brew install gnupg            # verifies the Tirion release (a second, independent check)
+scripts/noxx-setup --vm
+```
+
+`--vm` downloads signature-verified Alpine packages and the Tirion release, builds the VM launcher and two
+guest images into `~/.noxx-dev/vm`, and checks each hash against the pins in `src/noxx/vm/`. It needs the
+Xcode Command Line Tools and about 500 MB. A launcher or image that already exists is verified, never
+replaced. If the launcher's hash differs (a different Swift toolchain), the runtime refuses it; see the
+README, "Build the disposable-VM backend".
 
 ## 2. Start the workspace
 
@@ -146,7 +155,7 @@ The plan appears under **Saved plans** on the New shift page.
 | "Host not allowed" (421) | Open the workspace as `127.0.0.1` or `localhost`. Other host names are refused on purpose (DNS-rebinding protection). |
 | "GitHub CLI signed in" is red | Run `gh auth login`. |
 | An issue is "Not eligible" | Add a reproducer harness for it (see "Making an issue eligible"). |
-| VM launcher or guest images are red | Build the VM backend (README, "Build the disposable-VM backend"). |
+| VM launcher or guest images are red | Run `scripts/noxx-setup --vm`. |
 | Runs directory is not owner-only | `chmod 700 ~/.noxx-dev/runs` |
 | "another driver holds this state dir" | That run is already executing. Open it in Mission Control instead of starting it again. |
 | A run shows "stopped unexpectedly" | Its driver was killed (for example, the Mac restarted). Use **Resume run**. Finished stages are not repeated, and an uncertain repair attempt is replayed only after you authorize it. |

@@ -1,9 +1,19 @@
 #!/usr/bin/env bash
 # One-time setup of a Noxx checkout on this Mac. Safe to re-run: each step is skipped when already done.
-#   scripts/noxx-setup
-# It installs only into this checkout (.venv, omega/, web/) and creates owner-only directories under ~/.noxx-dev.
-# It does not build the disposable-VM images (that needs Xcode tools and signed downloads; see the README).
+#   scripts/noxx-setup          the runtime, Omega and the workspace, installed into this checkout
+#   scripts/noxx-setup --vm     also build the disposable-VM backend into $NOXX_VM_DIR (default ~/.noxx-dev/vm)
+# It needs no administrator rights. It creates owner-only directories under ~/.noxx-dev. The --vm step downloads
+# signature-verified Alpine packages and the Tirion release, builds the launcher and two guest images, and checks
+# every hash against the pins in src/noxx/vm/. An existing launcher or image is verified, never replaced.
 set -euo pipefail
+WITH_VM=0
+for a in "$@"; do
+  case "$a" in
+    --vm) WITH_VM=1 ;;
+    -h|--help) sed -n '2,7p' "$0"; exit 0 ;;
+    *) echo "Unknown option: $a (see --help)" >&2; exit 2 ;;
+  esac
+done
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 say() { printf '\n== %s\n' "$1"; }
@@ -17,8 +27,9 @@ python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' || { 
 
 say "Python runtime (.venv)"
 [[ -x .venv/bin/python ]] || python3 -m venv .venv
-.venv/bin/python -m pip install --quiet --upgrade pip
-.venv/bin/python -m pip install --quiet -e ".[dev]"
+# The same hash-pinned wheels CI installs (exported from uv.lock), then Noxx itself without resolving anything.
+.venv/bin/python -m pip install --quiet --require-hashes --only-binary :all: --no-deps -r requirements-ci.txt
+.venv/bin/python -m pip install --quiet --no-deps -e .
 
 say "Omega workflow (omega/)"
 ( cd omega && { [[ -d node_modules ]] || npm ci --ignore-scripts; } && npm run --silent build )
@@ -31,12 +42,54 @@ for d in "$HOME/.noxx-dev" "$HOME/.noxx-dev/runs" "$HOME/.noxx-dev/plans" "$HOME
   mkdir -p "$d"; chmod 700 "$d"
 done
 
+if [[ $WITH_VM == 1 ]]; then
+  say "Disposable-VM backend (\$NOXX_VM_DIR)"
+  [[ "$(uname -s)/$(uname -m)" == "Darwin/arm64" ]] || { echo "The VM backend needs an Apple-silicon Mac." >&2; exit 2; }
+  xcrun --find swiftc >/dev/null 2>&1 || { echo "Missing: swiftc. Run xcode-select --install." >&2; exit 2; }
+  command -v gpg >/dev/null || { echo "Missing: gpg (verifies the Tirion release). Run brew install gnupg." >&2; exit 2; }
+  command -v openssl >/dev/null || { echo "Missing: openssl." >&2; exit 2; }
+  VMD="${NOXX_VM_DIR:-$HOME/.noxx-dev/vm}"
+  [[ -n "$VMD" && "$VMD" == /* ]] || { echo "NOXX_VM_DIR must be an absolute path" >&2; exit 2; }
+  mkdir -p -m 700 "$VMD" "$VMD/bin" "$VMD/images"
+  pin() { .venv/bin/python -I -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "src/noxx/vm/$1" "$2"; }
+  sha() { shasum -a 256 "$1" | cut -c1-64; }
+  check() {  # check <file> <pins file> <key>
+    local want; want="$(pin "$2" "$3")"
+    if [[ "$(sha "$1")" == "$want" ]]; then printf '  %-44s matches the pin\n' "${1#"$VMD"/}"
+    else echo "  ${1#"$VMD"/} does NOT match $3 in src/noxx/vm/$2 (the supervisor will refuse it)" >&2; return 1; fi
+  }
+  if [[ ! -e "$VMD/bin/noxx-vmctl" ]]; then
+    tmp="$(mktemp -d)"
+    xcrun swiftc -O -swift-version 5 vm/vmctl.swift -o "$tmp/noxx-vmctl"
+    codesign -f -s - --entitlements vm/vmctl.entitlements "$tmp/noxx-vmctl" 2>/dev/null
+    mv "$tmp/noxx-vmctl" "$VMD/bin/noxx-vmctl"; rmdir "$tmp"
+  fi
+  check "$VMD/bin/noxx-vmctl" pins.json launcher_sha256 || \
+    echo "  The pinned launcher was built with Apple Swift 6.1.2; another toolchain can produce a different binary." >&2
+  if [[ ! -e "$VMD/images/guest-v4" ]]; then
+    [[ -e "$VMD/images/alpine-3.25" ]] || .venv/bin/python -I scripts/vm_fetch_alpine.py "$VMD/images/alpine-3.25"
+    .venv/bin/python -I scripts/vm_build_image.py "$VMD/images/alpine-3.25" "$VMD/images/guest-v4"
+  fi
+  check "$VMD/images/guest-v4/Image" pins.json kernel_sha256
+  check "$VMD/images/guest-v4/initramfs.cpio.gz" pins.json initramfs_sha256
+  TIR="$VMD/tirion-$(pin pins-tirion.json tirion_release)"
+  if [[ ! -e "$VMD/images/guest-v5" ]]; then
+    [[ -e "$VMD/images/alpine-3.25-v5" ]] || .venv/bin/python -I scripts/vm_fetch_alpine.py "$VMD/images/alpine-3.25-v5" --with git
+    [[ -e "$TIR" ]] || .venv/bin/python -I scripts/vm_fetch_tirion.py "$TIR"
+    .venv/bin/python -I scripts/vm_build_image.py "$VMD/images/alpine-3.25-v5" "$VMD/images/guest-v5" --tirion "$TIR"
+  fi
+  check "$VMD/images/guest-v5/Image" pins-tirion.json kernel_sha256
+  check "$VMD/images/guest-v5/initramfs.cpio.gz" pins-tirion.json initramfs_sha256
+fi
+
 say "Checks"
 ok() { printf '  %-34s %s\n' "$1" "$2"; }
 [[ "$(uname -s)/$(uname -m)" == "Darwin/arm64" ]] && ok "Apple silicon Mac" yes || ok "Apple silicon Mac" "no (recorded demo only)"
 command -v gh >/dev/null && gh auth status >/dev/null 2>&1 && ok "GitHub CLI signed in" yes || ok "GitHub CLI signed in" "no: run gh auth login"
 VM="${NOXX_VM_DIR:-$HOME/.noxx-dev/vm}"
-[[ -x "$VM/bin/noxx-vmctl" ]] && ok "VM launcher" yes || ok "VM launcher" "no: see README, 'Build the disposable-VM backend'"
-ls "$VM/images" 2>/dev/null | grep -q '^guest-v4$' && ok "Guest image guest-v4" yes || ok "Guest image guest-v4" "no: see README"
+[[ -x "$VM/bin/noxx-vmctl" ]] && ok "VM launcher" yes || ok "VM launcher" "no: run scripts/noxx-setup --vm"
+for g in guest-v4 guest-v5; do
+  [[ -e "$VM/images/$g" ]] && ok "Guest image $g" yes || ok "Guest image $g" "no: run scripts/noxx-setup --vm"
+done
 
 printf '\nDone. Start the workspace with:  scripts/noxx-start\n'

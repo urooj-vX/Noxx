@@ -234,14 +234,15 @@ export async function readiness(cfg: Extract<ControlConfig, { enabled: true }>):
   }
   const runsMode = await stat(cfg.runsDir).then((s) => (s.isDirectory() ? s.mode & 0o777 : -1)).catch(() => -1);
   const plansOk = await exists(cfg.plansDir, "dir");
+  const [vmctlOk, nodeOk, gitOk] = [await exists(join(vm, "bin", "noxx-vmctl")), await which("node"), await which("git")];
   const checks: Check[] = [
     { id: "platform", label: "Apple silicon Mac", ok: process.platform === "darwin" && process.arch === "arm64", detail: `${process.platform}/${process.arch}. Disposable VMs need macOS Virtualization.framework on Apple silicon.`, requiredFor: "vm" },
     { id: "python", label: "Noxx runtime installed", ok: await exists(cfg.python), detail: (await exists(cfg.python)) ? "Virtualenv Python found in the Noxx checkout." : "No .venv in the Noxx checkout. Run scripts/noxx-setup.", requiredFor: "all" },
     { id: "omega", label: "Omega workflow built", ok: (await exists(join(cfg.home, "omega", "dist", "workflow.js"))) && (await exists(join(cfg.home, "omega", "node_modules", ".bin", "omega"))), detail: "omega/dist/workflow.js and the omega CLI (npm ci --ignore-scripts && npm run build in omega/).", requiredFor: "all" },
-    { id: "node", label: "Node.js on PATH", ok: await which("node"), detail: "Omega's local server runs on Node.js.", requiredFor: "all" },
-    { id: "git", label: "git on PATH", ok: await which("git"), detail: "Used to pin the baseline and reconstruct candidate diffs.", requiredFor: "all" },
-    { id: "vmctl", label: "VM launcher", ok: await exists(join(vm, "bin", "noxx-vmctl")), detail: "noxx-vmctl in the VM directory (see the README, “Build the disposable-VM backend”).", requiredFor: "vm" },
-    { id: "images", label: "Guest images", ok: pins.length > 0 ? pins.every((p) => images.includes(p)) : images.some((i) => i.startsWith("guest-")), detail: pins.length ? `Pinned: ${pins.join(", ")}. Present: ${images.filter((i) => i.startsWith("guest-")).join(", ") || "none"}.` : "No image pins found in the Noxx checkout.", requiredFor: "vm" },
+    { id: "node", label: "Node.js on PATH", ok: nodeOk, detail: nodeOk ? "Omega's local server runs on Node.js." : "Not found. Install Node.js 22.18 or later.", requiredFor: "all" },
+    { id: "git", label: "git on PATH", ok: gitOk, detail: gitOk ? "Used to pin the baseline and reconstruct candidate diffs." : "Not found. Run xcode-select --install.", requiredFor: "all" },
+    { id: "vmctl", label: "VM launcher", ok: vmctlOk, detail: vmctlOk ? "noxx-vmctl is in the VM directory." : "Missing. Run scripts/noxx-setup --vm to build and verify it.", requiredFor: "vm" },
+    { id: "images", label: "Guest images", ok: pins.length > 0 ? pins.every((p) => images.includes(p)) : images.some((i) => i.startsWith("guest-")), detail: pins.length ? `Pinned: ${pins.join(", ")}. Present: ${images.filter((i) => i.startsWith("guest-")).join(", ") || "none"}.${pins.every((p) => images.includes(p)) ? "" : " Run scripts/noxx-setup --vm."}` : "No image pins found in the Noxx checkout.", requiredFor: "vm" },
     { id: "runs", label: "Runs directory is owner-only", ok: runsMode < 0 || runsMode === 0o700, detail: runsMode < 0 ? "Missing; it is created on first launch." : `mode ${runsMode.toString(8)}; the backend requires 700.`, requiredFor: "all" },
     { id: "plans", label: "Plans directory", ok: plansOk, detail: plansOk ? "Reviewed plan files are read from here." : "NOXX_PLANS_DIR does not exist.", requiredFor: "all" },
     { id: "gh", label: "GitHub CLI", ok: await which("gh"), detail: "Real GitHub issues are fetched with an authenticated gh (gh auth login). Fixture plans do not need it.", requiredFor: "real" },
