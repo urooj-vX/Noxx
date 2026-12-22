@@ -75,8 +75,8 @@ export const SETUP_STEPS: { title: string; why: string; body: React.ReactNode }[
     body: (
       <>
         <p className="mt-1 text-[13px] text-fg-2">You need Python 3.11 or later, Node.js 22.18 or later, git, and Apple&apos;s command-line tools.</p>
-        <Cmd>python3 --version; node --version; xcode-select -p</Cmd>
-        <Verify>each line prints a version or a folder, not &ldquo;command not found&rdquo;. If the last one fails, run <code className="font-mono">xcode-select --install</code>.</Verify>
+        <Cmd>uname -m; python3 --version; node --version; xcode-select -p</Cmd>
+        <Verify>the first line says <code className="font-mono">arm64</code>, and the others print a version or a folder, not &ldquo;command not found&rdquo;. If the last one fails, run <code className="font-mono">xcode-select --install</code>.</Verify>
       </>
     ),
   },
