@@ -42,11 +42,21 @@ describe("recorded-run pages", () => {
     expect(screen.queryByRole("button", { name: /Cancel run|Resume run|Authorize replay/ })).toBeNull();
   });
 
-  it("Morning Brief page: fixture classification and the backend report download", async () => {
+  it("Morning Brief page: the handover report, its fixture classification and the runtime's own report", async () => {
     const { default: Page } = await import("@/app/[source]/r/[run]/brief/page");
-    render(await Page(params({ source: "demo", run: "inventory-fixed-gate-ok" })));
+    const sp = { searchParams: Promise.resolve({}) };
+    render(await Page({ ...params({ source: "demo", run: "inventory-fixed-gate-ok" }), ...sp }));
+    expect(screen.getAllByText("Test fixture (no AI model)").length).toBeGreaterThan(0);
+    for (const h of ["Executive summary", "Issue-by-issue analysis", "Verification and quality assurance", "Operational summary", "Human handover"]) expect(screen.getByRole("heading", { name: new RegExp(h) })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Copy as Markdown/ })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Runtime's own report/ }).getAttribute("href")).toBe("/api/demo/runs/inventory-fixed-gate-ok/artifact/morning-report.md");
+  });
+
+  it("Morning Brief page: the one-page A4 brief is still available", async () => {
+    const { default: Page } = await import("@/app/[source]/r/[run]/brief/page");
+    render(await Page({ ...params({ source: "demo", run: "inventory-fixed-gate-ok" }), searchParams: Promise.resolve({ view: "paper" }) }));
     expect(screen.getAllByText("Fixture-driven · no model inference").length).toBeGreaterThan(0);
-    expect(screen.getByRole("link", { name: /morning-report\.md/ }).getAttribute("href")).toBe("/api/demo/runs/inventory-fixed-gate-ok/artifact/morning-report.md");
+    expect(screen.getByRole("tab", { name: "One-page brief" }).getAttribute("aria-selected")).toBe("true");
   });
 
   it("Issue Queue page: lists the watch run's admitted and not-admitted items", async () => {
@@ -97,11 +107,11 @@ describe("recorded-run pages", () => {
     for (const id of ["inventory-crash-recovery", "inventory-fixed-gate-ok", "inventory-watch-mode", "semver-161-real-issue"]) expect(screen.getAllByText(id, { exact: false }).length).toBeGreaterThan(0);
   });
 
-  it("Settings: no live source is configured and the four recorded runs are counted", async () => {
+  it("Settings: no live source is configured and the five recorded runs are counted", async () => {
     const { default: Page } = await import("@/app/[source]/settings/page");
     render(await Page(params({ source: "demo" })));
     expect(screen.getByText("Not configured. Start the server with NOXX_RUNS_DIR pointing at a night-shift state directory.")).toBeTruthy();
-    expect(screen.getByText("web/evidence (recorded runs): 4 runs")).toBeTruthy();
+    expect(screen.getByText("web/evidence (recorded runs): 5 runs")).toBeTruthy();
     expect(screen.getByText("None. If live runs are unavailable, this interface says so; it never substitutes recorded runs.")).toBeTruthy();
   });
 
@@ -113,54 +123,71 @@ describe("recorded-run pages", () => {
 });
 
 describe("home page", () => {
-  it("replays the gate-ok run as a recording, and gives a first-time visitor the no-setup path first", async () => {
+  it("says what Noxx does, then offers two paths: the tour of a real repair, and guided setup", async () => {
     const { default: Home } = await import("@/app/page");
     render(await Home());
+    expect(screen.getByText(/Noxx works through your GitHub issues overnight/)).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: /Start the tour/ })[0]!.getAttribute("href")).toBe("/tour");
+    expect(screen.getAllByRole("link", { name: /Set up Noxx on this Mac/ })[0]!.getAttribute("href")).toBe("/live/setup");
+    expect(screen.queryByRole("link", { name: /Open your workspace/ })).toBeNull();
+    for (const t of ["You choose", "Reproduce", "Repair, isolated", "Verify, independently", "You publish"]) expect(screen.getByRole("heading", { name: t })).toBeTruthy();
+    // The product preview replays the real recorded repair, labelled as a recording.
     expect(screen.getByText("Recorded run · replay")).toBeTruthy();
-    expect(screen.getByText("fixture repair · not AI-generated")).toBeTruthy();
-    // What Noxx does, and the four promises, before any product detail.
-    expect(screen.getByText(/Noxx works through your GitHub issues while you're away/)).toBeTruthy();
-    for (const t of ["Works while you're away", "Isolated", "Independently verified", "You publish"]) expect(screen.getByRole("heading", { name: t })).toBeTruthy();
-    // Two clearly different paths: watch a recording (no setup), or set up your own workspace.
-    expect(screen.getAllByRole("link", { name: /Watch a recorded run/ })[0]!.getAttribute("href")).toBe("/demo/r/inventory-fixed-gate-ok");
-    expect(screen.getAllByRole("link", { name: /Set up on your Mac/ })[0]!.getAttribute("href")).toBe("/live");
-    expect(screen.queryByRole("link", { name: /Open workspace/ })).toBeNull();
     expect(screen.getByText("Runs on your Mac. Never pushes to GitHub.")).toBeTruthy();
   });
 
-  it("on the public deployment, the paths are the recording and the setup guide, never the workspace", async () => {
+  it("on the public deployment, the paths are the tour and the setup guide, never the workspace", async () => {
     vi.stubEnv("NOXX_PUBLIC", "1");
     const { default: Home } = await import("@/app/page");
     const { GETTING_STARTED_URL } = await import("@/lib/public");
     const { container } = render(await Home());
-    const guide = screen.getAllByRole("link", { name: /Run it on your Mac/ })[0]!;
+    const guide = screen.getAllByRole("link", { name: /Read the setup guide/ })[0]!;
     expect(guide.getAttribute("href")).toBe(GETTING_STARTED_URL);
     expect(guide.getAttribute("target")).toBe("_blank");
-    expect(screen.getAllByRole("link", { name: /Watch a recorded run/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: /Start the tour/ }).length).toBeGreaterThan(0);
     expect([...container.querySelectorAll("a")].some((l) => l.getAttribute("href")?.startsWith("/live"))).toBe(false);
     expect(screen.getByText(/Public, read-only site/)).toBeTruthy();
   });
 });
 
-describe("local workspace without a runtime", () => {
-  it("/live explains, in plain words, why there is nothing to show, and what to do next", async () => {
-    const { default: Page } = await import("@/app/[source]/page");
-    const { container } = render(await Page(params({ source: "live" })));
-    expect(screen.getByRole("heading", { name: "Set up Noxx on your Mac" })).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toMatch(/isn't installed in this folder yet|isn't connected to it/);
-    expect(screen.getByText("Workspace · not connected")).toBeTruthy();
-    expect(screen.getByRole("link", { name: /Watch a recorded run/ }).getAttribute("href")).toBe("/demo/r/inventory-fixed-gate-ok");
-    // The supported commands, not a placeholder path, and no stale claim that the workspace can't start runs.
-    expect(container.textContent).toContain("scripts/noxx-start");
-    expect(container.textContent).not.toContain("/path/to");
-    expect(container.textContent).not.toMatch(/cannot start, cancel or authorize/);
+describe("guided tour", () => {
+  it("walks the real recorded repair chapter by chapter, from the first chapter", async () => {
+    const { default: Page } = await import("@/app/tour/page");
+    render(await Page({ searchParams: Promise.resolve({}) }));
+    expect(screen.getByRole("heading", { name: "Noxx watched a real repository for 6 hours." })).toBeTruthy();
+    expect(screen.getByText("Nothing")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Next: The issue/ })).toBeTruthy();
   });
 
-  it("/live/launch with execution control off shows the same setup, not a bare environment variable", async () => {
+  it("opens a deep-linked chapter, and ends on the report", async () => {
+    const { default: Page } = await import("@/app/tour/page");
+    render(await Page({ searchParams: Promise.resolve({ c: "5" }) }));
+    expect(screen.getByRole("heading", { name: "In the morning, you decide." })).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: /Read (this run's full|the) report/ })[0]!.getAttribute("href")).toBe("/demo/r/semver-real-repair/brief");
+  });
+});
+
+describe("local workspace without a runtime", () => {
+  it("/live is an overview that says setup is unfinished and leads to it", async () => {
+    const { default: Page } = await import("@/app/[source]/page");
+    render(await Page(params({ source: "live" })));
+    expect(screen.getByRole("heading", { name: "Finish setting up Noxx on this Mac" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Continue setup/ }).getAttribute("href")).toBe("/live/setup");
+    expect(screen.getByText("Workspace · not connected")).toBeTruthy();
+  });
+
+  it("/live/launch with execution control off sends you to setup, which says why", async () => {
     const { default: Page } = await import("@/app/[source]/launch/page");
-    render(await Page({ params: Promise.resolve({ source: "live" }), searchParams: Promise.resolve({}) }));
-    expect(screen.getByRole("heading", { name: "Set up Noxx on your Mac" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Start|Approve/ })).toBeNull();
+    await expect(Page({ params: Promise.resolve({ source: "live" }), searchParams: Promise.resolve({}) })).rejects.toThrow("NEXT_REDIRECT /live/setup?from=launch");
+  });
+
+  it("/live/setup shows the steps, the next one in focus", async () => {
+    const { default: Page } = await import("@/app/[source]/setup/page");
+    render(await Page({ params: Promise.resolve({ source: "live" }), searchParams: Promise.resolve({ from: "launch" }) }));
+    expect(screen.getByRole("heading", { name: "Set up Noxx" })).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Setup steps" })).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toMatch(/only be started from the connected workspace/);
+    expect(screen.queryByRole("button", { name: /Start run/ })).toBeNull();
   });
 });
 describe("screen guide", () => {

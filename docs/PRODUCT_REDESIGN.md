@@ -131,3 +131,31 @@ OVERVIEW                                       REPORT
   a check.
 - Root cause is **not** established independently by Noxx. The report says so, and shows the model's own account
   labelled as an unverified claim.
+
+## 7. What was built, and how it was checked
+
+| Area | Before | After |
+| --- | --- | --- |
+| Landing | Product claims, then a fixture replay | What Noxx does in one paragraph, then two paths: **A** a guided tour of the real recorded repair, **B** guided setup on this Mac. The product preview replays the real run. |
+| Tour (`/tour`, new) | none | Six chapters (Overnight → Issue → Reproduce → Repair → Verify → Handover), every figure read from the recorded evidence, with Back/Next, chapter tabs, arrow keys and deep links (`?c=n`). Works on the public site. |
+| Setup (`/live/setup`, new) | One page with five commands | A six-step checklist read live from this Mac. Each step has one objective, why it matters, the command with copy, "it worked when", what the Mac reports, **Check again**, and Skip for the one optional step (remembered). On phones the current step comes first. |
+| New shift (`/live/launch`) | One long form | A four-step wizard: Repository → Issues → Model and limits → Review and start. Steps are locked until their inputs are valid. Back keeps choices, a draft survives a reload, "No model" ($0) is the default, the spending ceiling is stated in words, and Review shows the plan as the runtime validated it, with a preflight. Start still needs the plan name typed. Without execution control it redirects to Setup with the reason. |
+| Workspace (`/live`) | Redirected into the latest run | An overview that answers "ready? / working? / what happened? / what needs me?" for: setup unfinished, ready with no runs, running, stopped early, finished. "Needs you" lists verified fixes awaiting review. Fixture runs are labelled. |
+| Morning Brief | One-page A4 brief | A five-section engineering handover (executive summary, issue-by-issue, verification and QA, operations, human handover) with expandable evidence, Copy as Markdown, Download .md and Print. Missing data is stated as unavailable. The A4 brief stays available as "One-page brief". |
+| Navigation | Flat run list | Sidebar grouped as Workspace (Home, Overview, New shift, Setup) / This run / Evidence / Manage. |
+
+Checks run on the production build, against isolated scratch state (scratch runs, plans and workspace directories; a scratch `HOME` for the first-time Mac):
+
+- `vitest`: 227 tests pass (new: handover, setup steps, overview states, wizard, tour and page tests). `tsc` is clean, and `eslint` reports 0 errors.
+- 46 browser interaction checks passed in headless Chromium without extensions. They covered both paths from the landing page, tour navigation (buttons, tabs, keys), setup copy, skip and resume, recheck, and the launch → setup redirect. In the wizard: refusal of a non-GitHub repository, locked steps, Back, draft resume, compose and preflight. In the report: copy, download, print and the view toggle. They also covered overview review links and the public site (no `/live` links, `/live*` returns 404).
+- axe (WCAG 2.1 AA) found no violations on the landing page, tour, setup, overview, every wizard step or the report.
+- No horizontal overflow and no console errors at 1440, 820 and 390 px on the ten required screens.
+
+Not done or not claimed:
+
+- **No testing with real users.** The 60-second target is a design goal, not a measured result.
+- **Start run was never clicked**, because it would launch a real VM run. Everything up to it was exercised.
+- The "active execution" screen uses a **fixture** run (relabelled, with no model), and it is labelled as such.
+- Setup still needs the Terminal. Noxx has no installer, no OAuth and no cloud execution, and none was added.
+- Root cause is still not established by Noxx. The report shows the model's account as unverified.
+- In a scrubbed copy of a run, such as the public export used as live data for preview, the report cannot show the diff. It says so instead of guessing. The recorded (demo) report shows the full diff.

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanSummary } from "@/lib/server/control";
 import "./setup";
@@ -8,7 +8,6 @@ const router = { push: vi.fn(), refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const { LaunchForm, RunControls } = await import("@/components/control/actions");
-const { ConnectRepo, ShiftForm } = await import("@/components/control/shift");
 const { PlanCard } = await import("@/components/control/plan-card");
 
 const fetchMock = vi.fn();
@@ -179,95 +178,5 @@ describe("PlanCard", () => {
     render(<PlanCard p={{ ok: false, file: "bad.json", error: "issues must not be empty" }} token="tok" disabledReason={null} />);
     expect(screen.getByText("This plan does not validate: issues must not be empty")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Start run/ })).toBeNull();
-  });
-});
-
-describe("ConnectRepo", () => {
-  it("connects a repository and continues to the launch step", async () => {
-    render(<ConnectRepo token="tok" />);
-    const connect = screen.getByRole("button", { name: /Connect/ }) as HTMLButtonElement;
-    expect(connect.disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Public GitHub repository"), { target: { value: " https://github.com/a/b " } });
-    answer({ ok: true, repo: { repo: "a/b" } });
-    await submit(connect);
-    expect(sent().body).toEqual({ repo: "https://github.com/a/b" });
-    expect(router.push).toHaveBeenCalledWith("/live/launch?repo=a%2Fb");
-  });
-
-  it("shows why a repository was refused", async () => {
-    render(<ConnectRepo token="tok" />);
-    fireEvent.change(screen.getByLabelText("Public GitHub repository"), { target: { value: "https://gitlab.com/a/b" } });
-    answer({ ok: false, error: "Only public github.com repositories can be connected." });
-    await submit(screen.getByRole("button", { name: /Connect/ }));
-    expect(screen.getByRole("alert").textContent).toBe("Only public github.com repositories can be connected.");
-    expect(router.push).not.toHaveBeenCalled();
-  });
-});
-
-describe("ShiftForm", () => {
-  const keys = { openrouter: { present: false, ownerOnly: false, path: "~/.noxx/openrouter.key" }, gemini: { present: true, ownerOnly: true, path: "~/.noxx/gemini.key" } };
-  const issues = [
-    { number: 161, title: "Version() accepts non-ASCII digits", labels: ["noxx"], url: "https://github.com/o/r/issues/161", eligible: true, reason: "Reproducer harness supplied.", harness: "161.json" },
-    { number: 162, title: "Docs typo", labels: [], url: "https://github.com/o/r/issues/162", eligible: false, reason: "No reproducer harness.", harness: null },
-  ];
-  const form = (blocking: string | null = null) => render(<ShiftForm token="tok" repo="o/r" head="0123456789abcdef" issues={issues} keys={keys} harnessDir="~/.noxx/harness/o-r" blocking={blocking} />);
-
-  it("lists issues with their eligibility, preselects the only eligible one and disables the rest", () => {
-    form();
-    expect(screen.getByText("1 of 2 open issues are eligible. An issue is eligible when a reproducer harness (a failing test for it) has been supplied.")).toBeTruthy();
-    const a = screen.getByRole("checkbox", { name: "Select issue #161" }) as HTMLInputElement;
-    const b = screen.getByRole("checkbox", { name: "Select issue #162" }) as HTMLInputElement;
-    expect(a.checked).toBe(true);
-    expect(b.disabled).toBe(true);
-    expect(screen.getByText(/Not eligible\. No reproducer harness\./)).toBeTruthy();
-    expect(screen.getByText("How to make an issue eligible")).toBeTruthy();
-    expect((screen.getByRole("radio", { name: /OpenRouter free model/ }) as HTMLInputElement).disabled).toBe(true);
-    expect(screen.getByText("No key file at ~/.noxx/openrouter.key.")).toBeTruthy();
-    fireEvent.click(a);
-    expect((screen.getByRole("button", { name: /Review plan/ }) as HTMLButtonElement).disabled).toBe(true);
-  });
-
-  it("Gemini cannot be reviewed until the no-billing confirmation is ticked", () => {
-    form();
-    const review = screen.getByRole("button", { name: /Review plan/ }) as HTMLButtonElement;
-    expect(review.disabled).toBe(false);
-    fireEvent.click(screen.getByRole("radio", { name: /Google Gemini free tier/ }));
-    expect(review.disabled).toBe(true);
-    fireEvent.click(screen.getByRole("checkbox", { name: /no billing account linked/ }));
-    expect(review.disabled).toBe(false);
-  });
-
-  it("composes a plan with clamped limits, shows the validated plan, and can go back", async () => {
-    form("Another run is already in progress.");
-    fireEvent.change(screen.getByLabelText("Run for at most (h)"), { target: { value: "99" } });
-    fireEvent.change(screen.getByLabelText("Requests per issue"), { target: { value: "0" } });
-    fireEvent.click(screen.getByRole("radio", { name: /Google Gemini free tier/ }));
-    fireEvent.click(screen.getByRole("checkbox", { name: /no billing account linked/ }));
-    answer({ ok: true, plan: { ...plan, provider: { mode: "gemini", model: "gemini-2.5-flash", key: { present: true, owner_only: true } } } });
-    await submit(screen.getByRole("button", { name: /Review plan/ }));
-    expect(sent().url).toBe("/api/control/compose");
-    expect(sent().body).toMatchObject({ repo: "o/r", mode: "issues", issues: [161], hours: 12, maxRequests: 1, provider: "gemini", geminiNoBilling: true });
-    expect(screen.getByText("Review and approve")).toBeTruthy();
-    expect(screen.getByText("Key file present and owner-only. Its contents are never read by this page.")).toBeTruthy();
-    // The blocking reason locks the Start control on the reviewed plan.
-    expect(screen.getByText("Another run is already in progress.")).toBeTruthy();
-    expect((screen.getByRole("button", { name: /Start run/ }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Change settings" }));
-    expect(screen.getByRole("button", { name: /Review plan/ })).toBeTruthy();
-  });
-
-  it("watch mode requires a valid label and shows the backend's refusal", async () => {
-    form();
-    fireEvent.click(screen.getByRole("radio", { name: "Watch a label" }));
-    const label = screen.getByLabelText("Label");
-    const review = screen.getByRole("button", { name: /Review plan/ }) as HTMLButtonElement;
-    fireEvent.change(label, { target: { value: "bad;label" } });
-    expect(review.disabled).toBe(true);
-    fireEvent.change(label, { target: { value: "noxx" } });
-    expect(review.disabled).toBe(false);
-    answer({ ok: false, error: "No issue carries the label noxx." });
-    await submit(review);
-    expect(sent().body).toMatchObject({ mode: "watch", issues: [], label: "noxx", provider: "disabled" });
-    expect(within(screen.getByRole("alert")).getByText("No issue carries the label noxx.")).toBeTruthy();
   });
 });
