@@ -70,7 +70,7 @@ PM IST**. "Done" means the evidence exists; it is not a claim that a rule is met
 | Item | State | Evidence or action |
 |---|---|---|
 | Public GitHub repository with a README explaining what the agents do and how to run them | Done | `README.md`, `docs/GETTING_STARTED.md` |
-| Open-source licence | **Missing**: the maintainer must choose one | No `LICENSE` file yet |
+| Open-source licence | Done | `LICENSE` (MIT) |
 | SonarQube Cloud project link, with the quality gate passing on `main` | **Not yet** | Project `urooj-vX_Noxx`. Merging PR #1 and the maintainer's decision on the findings are needed (`docs/security/SONAR_FINDINGS_REVIEW.md`) |
 | Run log of at least six hours unattended, in a `runs/` folder | Done | `runs/six-hour-watch-20261222/`, which ran 6 h 00 min 01 s |
 | Built with Tirion; agents run on Omega | **Needs the maintainer's judgement** | The agents run on Omega, and Tirion is the repair agent at run time. The README discloses that much of Noxx's own code was written with Claude Code. The rules say Tirion has to be the main tool you build with. |

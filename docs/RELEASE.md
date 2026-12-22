@@ -22,7 +22,7 @@ claims hackathon compliance: the official rules have not been confirmed by the o
   fixed in code. The other 17 need the maintainer's decision (`docs/security/SONAR_FINDINGS_REVIEW.md`).
 - [ ] The maintainer approves the merge of PR #1.
 - [ ] The quality gate passes on `main` after the merge. The hackathon requires this.
-- [ ] The repository has an open-source licence. The hackathon requires this, and the maintainer has to choose one.
+- [x] The repository has an open-source licence: MIT (`LICENSE`), chosen by the maintainer.
 
 **Real execution**
 - [x] One real-model repair is made and verified. On 2026-12-22, in the six-hour run, `gemini-helium` (Gemini free

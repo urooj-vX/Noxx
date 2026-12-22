@@ -270,3 +270,8 @@ default, and a host-wide quota allows 45 of OpenRouter's 50 free requests per da
   It uses a free-tier model through a restricted provider broker: Google Gemini's free tier (`gemini-helium`),
   or OpenRouter `:free` models. Every run records the model and whether real inference took place
   (`real_inference` in the morning report). Tests and demos use a deterministic provider fixture and say so.
+
+## Licence
+
+Noxx is released under the [MIT License](LICENSE). Third-party components keep their own licences. The Tirion
+executable fetched by `scripts/vm_fetch_tirion.py` is not part of this repository and ships with its own `LICENSE`.
