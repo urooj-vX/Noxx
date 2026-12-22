@@ -52,6 +52,8 @@ htmlcov/
 APKINDEX.tar.gz
 noxx-vmctl
 runs/
+# ...but not the workspace's API routes for runs, which are source code
+!/web/src/app/api/\[source\]/runs/
 ledger/
 slots/
 *.sock

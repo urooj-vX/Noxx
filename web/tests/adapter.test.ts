@@ -169,3 +169,22 @@ describe("a repair attempt the driver is still running", () => {
     expect(gone.attention.find((a) => a.action?.kind === "authorize-replay")?.action).toEqual({ kind: "authorize-replay", issue: 7, attempt: 1 });
   });
 });
+
+describe("the run API routes exist and answer", () => {
+  // These files once sat under a directory the root .gitignore excluded, so a clean checkout had no live
+  // updates and no report downloads. Importing them here makes CI's clean checkout fail if they go missing.
+  it("head returns the run's head as JSON; artifact serves the backend's morning report", async () => {
+    const head = await import("@/app/api/[source]/runs/[run]/head/route");
+    const art = await import("@/app/api/[source]/runs/[run]/artifact/[name]/route");
+    const h = await head.GET(new Request("http://127.0.0.1/x"), { params: Promise.resolve({ source: "demo", run: "inventory-fixed-gate-ok" }) });
+    expect(h.status).toBe(200);
+    expect(typeof (await h.json())).toBe("object");
+    const md = await art.GET(new Request("http://127.0.0.1/x"), { params: Promise.resolve({ source: "demo", run: "inventory-fixed-gate-ok", name: "morning-report.md" }) });
+    expect(md.status).toBe(200);
+    expect(md.headers.get("content-type")).toContain("text/markdown");
+    const bad = await art.GET(new Request("http://127.0.0.1/x"), { params: Promise.resolve({ source: "demo", run: "inventory-fixed-gate-ok", name: "../../etc/passwd" }) });
+    expect(bad.status).toBe(404);
+    const missing = await head.GET(new Request("http://127.0.0.1/x"), { params: Promise.resolve({ source: "demo", run: "no-such-run" }) });
+    expect(missing.status).toBe(404);
+  });
+});
