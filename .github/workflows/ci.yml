@@ -44,12 +44,14 @@ jobs:
         working-directory: web
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
-          npx tsc --noEmit
-          npx eslint src --quiet
-          npx vitest run --coverage
+          # Run the tools npm ci installed from the lockfile directly: npx could fetch a missing package.
+          bin=node_modules/.bin
+          "$bin/tsc" --noEmit
+          "$bin/eslint" src --quiet
+          "$bin/vitest" run --coverage
           # lcov paths are relative to web/; make them absolute so the scanner maps them to web/src/...
           sed -i '' "s#^SF:#SF:$PWD/#" coverage/lcov.info
-          npx next build
+          "$bin/next" build
 
       - name: Install Python dependencies (hash-pinned wheels only)
         run: |
