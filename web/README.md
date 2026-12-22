@@ -23,7 +23,8 @@ Two sources of evidence, never mixed:
 
 ```sh
 NOXX_RUNS_DIR=/path/to/runs npm run dev       # live
-npm run build && NOXX_RUNS_DIR=/path/to/runs npm start   # production server, port 4400
+npm run build && NOXX_RUNS_DIR=/path/to/runs npm start   # production server, port 4400 (read-only)
+../scripts/noxx-start                         # the local workspace with execution control (docs/CONTROL.md)
 ```
 
 `/` is the product home: the headline, a replay of one recorded run built from its sealed evidence (labelled as a recording, never as live), an interactive "A patch is not proof" walk-through of the four verification checks, and a closing call to action. "Open workspace" goes to `/live` (the newest live run, or setup steps when no runtime is configured). `/demo` lists the recorded runs. The app never falls back to the recorded evidence on its own; `/demo` must be opened deliberately.

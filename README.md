@@ -16,7 +16,11 @@ For each open issue in a target repository, Noxx runs a durable four-role workfl
 - **`reproduced only`**: reproduced on the baseline, but repair or verification failed within the retry limit
 - **`couldn't reproduce`**: not actionable, or did not fail on the baseline
 
-Noxx never merges. When an issue is verified, it opens a **draft PR** on your fork.
+Noxx never merges. The `night-shift` runner publishes nothing: no push, no comment, no pull request. Each
+candidate change is listed in the Morning Brief for a human to review.
+
+**Quick start** (Apple-silicon Mac): `scripts/noxx-setup`, then `scripts/noxx-start`, and open
+<http://127.0.0.1:4400>. See [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md).
 
 ---
 
@@ -31,13 +35,15 @@ Noxx never merges. When an issue is verified, it opens a **draft PR** on your fo
 | Real Tirion in the VM (Phase 6): signature-verified Tirion v0.5.0.983 in the pinned guest-v5 image; guest loopback relay; restricted host provider broker (one HTTPS host, one Chat Completions path, strict body allowlist, pinned `:free` model, request/token/daily budgets, owner-only key file); `TirionPipeline` (repair in guest-v5, verification in guest-v4) | **Implemented and tested with a fake provider**, including real Tirion tool use inside the VM. **Real model inference not yet run**. The SonarQube gate is recorded as INCOMPLETE for VM candidates, so a locally verified fix is reported as "reproduced only" |
 | Mock LLM broker, guest repair adapter, mock end-to-end pipeline | **Mock-only.** A deterministic model, no external service, no credentials. It demonstrates the protocol and the rule that verification stays authoritative; it is **not** autonomous repair |
 | `noxx-vmd` service daemon and the `_noxxvm` launchd deployment (`deploy/macos/`) | **Implemented; deployment prepared but not installed.** Tested only in same-user development mode, which is not equivalent to the intended deployment |
-| Orchestrator routed through the VM backend for live runs | **Not done.** Live runs still use the host Seatbelt path, and repair is refused because Tirion cannot run on the host |
+| `noxx night-shift`: Omega-orchestrated queue and label-watch runs on GitHub issues, every stage in a disposable VM; cancel, replay authorization, crash resume, Morning Brief | **Implemented.** Queue runs executed on real VMs with no model and with the deterministic fixture provider; no real-model repair yet. The legacy host pipeline commands are disabled |
+| Local workspace (`web/`): connect a public repository, list its issues with eligibility, compose and approve a plan, start, cancel, authorize a replay, resume, Mission Control and Morning Brief | **Implemented; tested end to end in a browser against real runs** (see [docs/CONTROL.md](docs/CONTROL.md)). Local only; not independently reviewed |
+| Recorded demo (`/demo`) | **Read-only** replays of exported runs, with their hashes |
 
 **Outstanding production security requirements:**
 1. Install and verify the `_noxxvm` service account and LaunchDaemon on a disposable machine.
 2. Get an independent security review (use the external review guide).
 3. Run and evidence a real-provider repair (Phase 6 code is ready; needs a free OpenRouter key), and add a SonarQube gate for VM candidates.
-4. Route the orchestrator's reproduce, repair and verify stages through the VM service.
+4. Route `night-shift`'s VMs through the `noxx-vmd` service instead of same-user development mode.
 5. Make the launcher build reproducible, or decide on a binary pinning policy.
 
 ---
@@ -162,6 +168,14 @@ npm run serve
 Then set `enabled = true` under `[omega]` in `noxx.toml`.
 
 ---
+
+## Local workspace
+
+`scripts/noxx-start` serves the workspace on `127.0.0.1:4400` with execution control on. It is a front end to
+the commands below: it composes and validates plans, and calls `noxx night-shift`. It has no orchestrator of
+its own. The public website and the recorded demo (`scripts/noxx-start --demo`, or a static deployment of
+`web/`) cannot execute anything. See [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) and
+[docs/CONTROL.md](docs/CONTROL.md).
 
 ## Run commands
 
