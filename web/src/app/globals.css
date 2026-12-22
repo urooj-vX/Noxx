@@ -1,0 +1,370 @@
+@import "tailwindcss";
+
+/* ───────────────────────── Noxx design tokens ─────────────────────────
+   Near-black layered neutrals, one brand accent (used for "live" and the mark only),
+   and semantic status colours that are always paired with a distinct glyph shape. */
+:root {
+  /* Brand: obsidian, signal lime, brick, editorial ivory, graphite, muted silver. */
+  --obsidian: #0b0b0d;
+  --ivory: #f4f1e9;
+  --brick: #a84332; /* editorial accent: brand moments and the Morning Brief only, never status */
+  --brick-text: #e2775f; /* brick lifted for text on obsidian (5.6:1) */
+  --canvas: #0b0b0d;
+  --surface-1: #121215;
+  --surface-2: #18181b;
+  --surface-3: #202024;
+  --line: #27272a;
+  --line-strong: #3a3a40;
+  --text: #f4f4f5;
+  --text-2: #a1a1aa; /* muted silver, 7.6:1 on canvas */
+  --text-3: #85858f; /* 5.1:1 on canvas */
+  --accent: #c4f879;
+  --accent-ink: #0b1400;
+  --accent-dim: rgb(196 248 121 / 0.12);
+  --ok: #4ade9a;
+  --ok-dim: rgb(74 222 154 / 0.12);
+  --warn: #f2b84b;
+  --warn-dim: rgb(242 184 75 / 0.12);
+  --bad: #ef7f86;
+  --bad-dim: rgb(239 127 134 / 0.12);
+  --halt: #8fb8ff; /* interrupted: distinct hue + hatch + break glyph */
+  --halt-dim: rgb(143 184 255 / 0.12);
+  --neutral: #a8a8b1;
+  --focus: #c4f879;
+  --shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 12px 32px -12px rgb(0 0 0 / 0.6);
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --brick-text: #9a3a2a;
+  --canvas: #f6f4ee;
+  --surface-1: #fffefb;
+  --surface-2: #efede6;
+  --surface-3: #e6e3da;
+  --line: #dfdcd2;
+  --line-strong: #c7c3b7;
+  --text: #121214;
+  --text-2: #4b4b52;
+  --text-3: #66666e;
+  --accent: #3f6d00;
+  --accent-ink: #ffffff;
+  --accent-dim: rgb(63 109 0 / 0.1);
+  --ok: #0b7a4b;
+  --ok-dim: rgb(11 122 75 / 0.1);
+  --warn: #8a5a00;
+  --warn-dim: rgb(138 90 0 / 0.1);
+  --bad: #b4232f;
+  --bad-dim: rgb(180 35 47 / 0.08);
+  --halt: #1f5fc4;
+  --halt-dim: rgb(31 95 196 / 0.08);
+  --neutral: #5d5d64;
+  --focus: #3f6d00;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px -12px rgb(0 0 0 / 0.12);
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-s1: var(--surface-1);
+  --color-s2: var(--surface-2);
+  --color-s3: var(--surface-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--text);
+  --color-fg-2: var(--text-2);
+  --color-fg-3: var(--text-3);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-dim: var(--accent-dim);
+  --color-ok: var(--ok);
+  --color-ok-dim: var(--ok-dim);
+  --color-warn: var(--warn);
+  --color-warn-dim: var(--warn-dim);
+  --color-bad: var(--bad);
+  --color-bad-dim: var(--bad-dim);
+  --color-halt: var(--halt);
+  --color-halt-dim: var(--halt-dim);
+  --color-neutral: var(--neutral);
+  --color-brick: var(--brick);
+  --color-brick-text: var(--brick-text);
+  --color-ivory: var(--ivory);
+  --color-obsidian: var(--obsidian);
+  --font-serif: var(--font-geist-serif), ui-serif, Georgia, serif;
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  --radius-xs: 3px;
+  --radius-sm: 5px;
+  --radius-md: 7px;
+  --radius-lg: 10px;
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+html,
+body {
+  background: var(--canvas);
+  color: var(--text);
+}
+body {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "ss01", "cv11";
+  text-rendering: optimizeLegibility;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Micro-label: the console's annotation voice. Never below 11px. */
+.label {
+  /* Quiet sentence-case label in the product sans; monospace is reserved for code, hashes and logs. */
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--text-3);
+}
+
+/* Interrupted / blocked treatments do not rely on hue alone. */
+.hatch-halt {
+  background-image: repeating-linear-gradient(-45deg, var(--halt-dim) 0 6px, transparent 6px 12px);
+}
+.hatch-warn {
+  background-image: repeating-linear-gradient(-45deg, var(--warn-dim) 0 6px, transparent 6px 12px);
+}
+
+/* A faint engineering grid used only behind the execution canvas. */
+.grid-field {
+  background-image:
+    linear-gradient(to right, color-mix(in oklab, var(--line) 55%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklab, var(--line) 55%, transparent) 1px, transparent 1px);
+  background-size: 32px 32px;
+  background-position: -1px -1px;
+}
+
+/* Running segment: the only continuous motion in the product, shown only while a stage is actually running. */
+@keyframes flow {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 48px 0;
+  }
+}
+.flow-line {
+  background-image: repeating-linear-gradient(90deg, var(--accent) 0 12px, transparent 12px 24px);
+  background-size: 48px 2px;
+  animation: flow 1.2s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ───────────────────────── Morning Brief (editorial, light, A4) ───────────────────────── */
+.brief {
+  /* Editorial ivory paper. Ink values measured against #f4f1e9: ink-2 8.6:1, ink-3 4.9:1, brick 5.2:1. */
+  --paper: #f4f1e9;
+  --ink: #141312;
+  --ink-2: #45423d;
+  --ink-3: #6a665e;
+  --rule: #d6d0c2;
+  --rule-strong: #141312;
+  --brick: #a84332;
+  --b-ok: #0a6640;
+  --b-warn: #855400;
+  --b-bad: #a01d28;
+  --b-halt: #1d52a8;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  color-scheme: light;
+}
+.brief .mono {
+  font-family: var(--font-mono);
+}
+
+/* Reveal once on entry: paper rises, sections follow. Never replays on refresh (CSS animations run on mount only). */
+@keyframes brief-paper {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes brief-section {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.brief-reveal {
+  animation: brief-paper 0.55s cubic-bezier(0.25, 1, 0.5, 1) both;
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.04), 0 40px 90px -40px rgb(0 0 0 / 0.85);
+}
+.brief-reveal .brief-sec {
+  animation: brief-section 0.45s cubic-bezier(0.25, 1, 0.5, 1) both;
+  animation-delay: calc(0.12s + var(--i, 0) * 0.06s);
+}
+
+/* Zero page margin so the ivory paper reaches the sheet edge; the brief carries its own print margins. */
+@page {
+  size: A4 portrait;
+  margin: 0;
+}
+
+@media print {
+  html,
+  body {
+    background: #f4f1e9 !important;
+  }
+  .app-chrome,
+  .no-print {
+    display: none !important;
+  }
+  .print-root {
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    height: auto !important;
+    background: #f4f1e9 !important;
+  }
+  .brief-zoom {
+    zoom: 1 !important;
+  }
+  .brief,
+  .brief-sec {
+    animation: none !important;
+  }
+  .brief {
+    box-shadow: none !important;
+    width: auto !important;
+    min-height: 0 !important;
+    padding: 10mm 12mm 8mm !important;
+    margin: 0 !important;
+    border: 0 !important;
+  }
+  .brief * {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .brief .avoid-break {
+    break-inside: avoid;
+  }
+}
+
+/* ───────────────────────── Sidebar ─────────────────────────
+   Width and labels follow html[data-sidebar], set before first paint, so there is no layout shift.
+   Below 1024px the rail is always compact. */
+.sidebar {
+  width: 212px;
+  transition: width 0.22s var(--ease-out-quart, cubic-bezier(0.25, 1, 0.5, 1));
+}
+.sidebar .sb-tip {
+  display: none;
+}
+[data-sidebar="collapsed"] .sidebar {
+  width: 60px;
+}
+[data-sidebar="collapsed"] .sidebar .sb-label {
+  display: none;
+}
+[data-sidebar="collapsed"] .sidebar .sb-tip {
+  display: flex;
+}
+@media (max-width: 1023px) {
+  .sidebar {
+    width: 60px;
+  }
+  .sidebar .sb-label {
+    display: none;
+  }
+  .sidebar .sb-tip {
+    display: flex;
+  }
+  .sidebar .sb-toggle {
+    display: none;
+  }
+}
+
+/* ───────────────────────── Home reveals ─────────────────────────
+   On-screen content plays a short entrance; below-the-fold content waits for the viewport (Reveal). */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes reveal-in {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .reveal:not([data-reveal]) {
+    animation: reveal-in 0.7s cubic-bezier(0.25, 1, 0.5, 1) both;
+    animation-delay: var(--d, 0s);
+  }
+  .reveal[data-reveal="pending"] {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  .reveal[data-reveal="shown"] {
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity 0.7s cubic-bezier(0.25, 1, 0.5, 1) var(--d, 0s),
+      transform 0.7s cubic-bezier(0.25, 1, 0.5, 1) var(--d, 0s);
+  }
+}
+
+/* Mission rail: panels render flush inside the rail (no nested card chrome, no duplicate headers). */
+.rail-panel > section,
+.rail-panel > div {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  height: 100%;
+}
+.rail-panel > section > header:first-child > h2,
+.rail-panel > section > header:first-child > h3,
+.rail-panel .panel-count {
+  display: none; /* the rail tab already names the panel; its controls stay visible */
+}
+@media print {
+  .reveal {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
