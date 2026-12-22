@@ -20,6 +20,11 @@ export function proxy(req: NextRequest) {
   if (!name || !(LOOPBACK.has(name) || extra.includes(name))) {
     return new NextResponse("Host not allowed.\n", { status: 421, headers: { "content-type": "text/plain" } });
   }
+  // A public deployment serves the website and the recorded demo only: no live runtime and no control plane.
+  const path = req.nextUrl.pathname;
+  if (process.env.NOXX_PUBLIC === "1" && (path === "/live" || path.startsWith("/live/") || path.startsWith("/api/control") || path.startsWith("/api/live"))) {
+    return new NextResponse("Not found.\n", { status: 404, headers: { "content-type": "text/plain" } });
+  }
   if (req.nextUrl.pathname.startsWith("/api/control/") && !LOOPBACK.has(name)) {
     return new NextResponse("Execution control answers only on a loopback host.\n", { status: 403, headers: { "content-type": "text/plain" } });
   }

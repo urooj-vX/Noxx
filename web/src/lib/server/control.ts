@@ -33,6 +33,7 @@ function expand(p: string): string {
 }
 
 export function controlConfig(env: NodeJS.ProcessEnv = process.env): ControlConfig {
+  if (env.NOXX_PUBLIC === "1") return { enabled: false, reason: "This is a public, read-only deployment. Execution control exists only in the local workspace." };
   if (env.NOXX_CONTROL !== "1") return { enabled: false, reason: "Execution control is off. Start the workspace with NOXX_CONTROL=1 to run, cancel or authorize from the browser." };
   const home = env.NOXX_HOME ? resolve(expand(env.NOXX_HOME)) : resolve(process.cwd(), "..");
   const runsDir = env.NOXX_RUNS_DIR ? resolve(expand(env.NOXX_RUNS_DIR)) : "";

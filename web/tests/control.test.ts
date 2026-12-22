@@ -102,3 +102,21 @@ describe("host guard (proxy)", () => {
     }
   });
 });
+
+describe("public deployment (NOXX_PUBLIC=1)", () => {
+  const req = (path: string, host = "noxx.example") => new NextRequest(`https://${host}${path}`, { headers: { host } });
+  it("serves the website and demo, and nothing of the live runtime or the control plane", () => {
+    process.env.NOXX_PUBLIC = "1";
+    process.env.NOXX_ALLOWED_HOSTS = "noxx.example";
+    try {
+      for (const ok of ["/", "/demo", "/demo/r/inventory-watch-mode/brief"]) expect(proxy(req(ok)).status, ok).toBe(200);
+      for (const gone of ["/live", "/live/launch", "/live/r/x", "/api/control/start", "/api/live/runs/x/head"]) expect(proxy(req(gone)).status, gone).toBe(404);
+      // even from loopback, and even if execution control is also switched on
+      expect(proxy(req("/api/control/start", "127.0.0.1:4400")).status).toBe(404);
+      expect(controlConfig({ NOXX_PUBLIC: "1", NOXX_CONTROL: "1", NOXX_RUNS_DIR: "/r", NOXX_PLANS_DIR: "/p" } as unknown as NodeJS.ProcessEnv).enabled).toBe(false);
+    } finally {
+      delete process.env.NOXX_PUBLIC;
+      delete process.env.NOXX_ALLOWED_HOSTS;
+    }
+  });
+});

@@ -10,6 +10,7 @@ import type { RunView } from "@/lib/domain/model";
 import { previewFrom } from "@/lib/domain/preview";
 import { runPlain } from "@/lib/domain/plain";
 import { href } from "@/lib/nav";
+import { GETTING_STARTED_URL, isPublicDeployment } from "@/lib/public";
 import { listRuns, loadCandidateFiles, loadRun, sourceState } from "@/lib/server/runs";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +20,7 @@ export const metadata: Metadata = { title: "Noxx" };
 const PREVIEW_RUN = "inventory-fixed-gate-ok";
 
 export default async function Home() {
+  const pub = isPublicDeployment();
   const live = await sourceState("live");
   const liveRuns = live.configured && live.available ? await listRuns("live") : [];
   const latest: RunView | null = liveRuns[0] ? await loadRun("live", liveRuns[0].id) : null;
@@ -29,10 +31,12 @@ export default async function Home() {
   const previewIssue = previewRun?.issues[0];
   const preview = previewRun && previewIssue ? previewFrom(previewRun, await loadCandidateFiles("demo", previewRun.id, previewIssue.id)) : null;
 
-  const workspace = latest ? href("live", "mission", latest.id) : "/live";
+  // The public site has no workspace: its call to action leads to the guide for running Noxx locally.
+  const workspace = pub ? GETTING_STARTED_URL : latest ? href("live", "mission", latest.id) : "/live";
+  const workspaceLabel = pub ? "Run it locally" : "Open workspace";
   const explore = previewRun ? href("demo", "mission", previewRun.id) : "/demo";
   const status = latest ? runPlain(latest) : null;
-  const statusLink = latest ? (latest.status !== "running" && latest.report.json ? href("live", "brief", latest.id) : href("live", "mission", latest.id)) : "/live";
+  const statusLink = latest ? (latest.status !== "running" && latest.report.json ? href("live", "brief", latest.id) : href("live", "mission", latest.id)) : pub ? GETTING_STARTED_URL : "/live";
   const settings = `/${latest ? "live" : "demo"}/settings`;
 
   return (
@@ -46,7 +50,7 @@ export default async function Home() {
           <nav aria-label="Product" className="ml-auto flex items-center gap-1 text-[13.5px]">
             <Link href="/demo" className="hidden rounded-md px-3 py-1.5 text-fg-2 hover:text-fg sm:block">Recorded runs</Link>
             <Link href={settings} className="hidden rounded-md px-3 py-1.5 text-fg-2 hover:text-fg sm:block">Settings</Link>
-            <Link href={workspace} className="ml-2 inline-flex h-8 items-center rounded-md bg-fg px-3 text-[13px] font-medium text-canvas hover:opacity-90">Open workspace</Link>
+            <Link href={workspace} className="ml-2 inline-flex h-8 items-center rounded-md bg-fg px-3 text-[13px] font-medium text-canvas hover:opacity-90">{workspaceLabel}</Link>
           </nav>
         </div>
       </header>
@@ -67,7 +71,7 @@ export default async function Home() {
           <Reveal delay={0.14}>
             <div className="mt-9 flex flex-wrap items-center gap-3">
               <Link href={workspace} className="group inline-flex h-11 items-center gap-2 rounded-lg bg-accent px-5 text-[15px] font-medium text-accent-ink transition-[filter] hover:brightness-110">
-                Open workspace <ArrowRight size={16} className="transition-transform group-hover:translate-x-0.5" />
+                {workspaceLabel} <ArrowRight size={16} className="transition-transform group-hover:translate-x-0.5" />
               </Link>
               {previewRun && (
                 <Link href={explore} className="inline-flex h-11 items-center rounded-lg border border-line-strong px-5 text-[15px] text-fg hover:bg-s1">
@@ -85,7 +89,7 @@ export default async function Home() {
               ) : (
                 <>
                   <StatusGlyph kind="pending" size={14} />
-                  <span>No runtime connected yet. Set it up in two steps</span>
+                  <span>{pub ? "Noxx runs on your own Mac. Read how to set it up" : "No runtime connected yet. Set it up in two steps"}</span>
                   <ArrowUpRight size={13} className="shrink-0" />
                 </>
               )}
@@ -129,7 +133,7 @@ export default async function Home() {
             </h2>
             <div className="flex flex-wrap gap-3">
               <Link href={workspace} className="inline-flex h-11 items-center gap-2 rounded-lg bg-accent px-5 text-[15px] font-medium text-accent-ink hover:brightness-110">
-                Open workspace <ArrowRight size={16} />
+                {workspaceLabel} <ArrowRight size={16} />
               </Link>
               <Link href="/demo" className="inline-flex h-11 items-center rounded-lg border border-line-strong px-5 text-[15px] hover:bg-s1">Recorded runs</Link>
             </div>

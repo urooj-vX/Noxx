@@ -1,3 +1,4 @@
+import { isPublicDeployment } from "@/lib/public";
 import { notFound } from "next/navigation";
 import { Workspace } from "@/components/shell/workspace";
 import { paletteIndex } from "@/lib/server/palette";
@@ -10,7 +11,7 @@ export default async function SourceLayout({ children, params }: { children: Rea
   if (!src) notFound();
   const runs = await paletteIndex(src);
   return (
-    <Workspace source={src} runs={runs}>
+    <Workspace source={src} runs={runs} publicSite={isPublicDeployment()}>
       {children}
     </Workspace>
   );

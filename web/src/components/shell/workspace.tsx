@@ -41,7 +41,7 @@ const ICON: Record<Dest, typeof Activity> = {
   settings: Settings2,
 };
 
-export function Workspace({ source, runs, children }: { source: SourceId; runs: PaletteRun[]; children: ReactNode }) {
+export function Workspace({ source, runs, publicSite = false, children }: { source: SourceId; runs: PaletteRun[]; publicSite?: boolean; children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { run: pathRun, dest } = parsePath(pathname);
@@ -123,7 +123,7 @@ export function Workspace({ source, runs, children }: { source: SourceId; runs: 
         </div>
       </nav>
       <div className="flex min-w-0 flex-1 flex-col">{children}</div>
-      <Palette open={open} setOpen={setOpen} source={source} runs={runs} run={run} />
+      <Palette open={open} setOpen={setOpen} source={source} runs={runs} run={run} publicSite={publicSite} />
     </div>
   );
 }
@@ -170,7 +170,7 @@ function SidebarToggle() {
   );
 }
 
-function Palette({ open, setOpen, source, runs, run }: { open: boolean; setOpen: (v: boolean) => void; source: SourceId; runs: PaletteRun[]; run: string | null }) {
+function Palette({ open, setOpen, source, runs, run, publicSite }: { open: boolean; setOpen: (v: boolean) => void; source: SourceId; runs: PaletteRun[]; run: string | null; publicSite: boolean }) {
   const router = useRouter();
   const current = useMemo(() => runs.find((r) => r.id === run) ?? null, [runs, run]);
   const [copied, setCopied] = useState<string | null>(null);
@@ -285,10 +285,12 @@ function Palette({ open, setOpen, source, runs, run }: { open: boolean; setOpen:
             <Moon size={15} className="hidden text-fg-3 [[data-theme=light]_&]:block" />
             <span>Toggle light / dark theme</span>
           </Command.Item>
-          <Command.Item value={`switch source ${source === "live" ? "demo recorded evidence" : "live runtime"}`} onSelect={nav(source === "live" ? "/demo" : "/live")} className={item}>
+          {!publicSite && (
+            <Command.Item value={`switch source ${source === "live" ? "demo recorded evidence" : "live runtime"}`} onSelect={nav(source === "live" ? "/demo" : "/live")} className={item}>
             <span className={`size-2 rounded-full ${source === "live" ? "bg-halt" : "bg-accent"}`} />
             <span>{source === "live" ? "Open recorded evidence (demo mode)" : "Open live runtime"}</span>
           </Command.Item>
+          )}
         </Command.Group>
 
         <Command.Group heading="Execution controls — run in your terminal" className={group}>
