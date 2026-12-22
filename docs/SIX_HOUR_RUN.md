@@ -1,8 +1,28 @@
 # A six-hour unattended night shift
 
 This is the plan for a genuine six-hour run on the canonical runtime (`noxx night-shift`, Omega, disposable
-VMs). It has **not been run yet**. Nothing here fabricates or pads activity. The run is judged entirely by
-the records the driver writes.
+VMs), and its result. Nothing here fabricates or pads activity. The run is judged entirely by the records the
+driver writes.
+
+## Result: completed on 2026-12-22
+
+The run took place from 2026-12-22T04:06:35Z to 10:06:36Z (span 6 h 00 min 01 s). It ended because the watch
+window ran out (`duration_reached`). There was one driver session, which was never resumed, and there were no
+silences longer than 15 minutes.
+
+- GitHub was polled 72 times, with 0 failures and 0 rate limits. One issue was admitted and one Omega run
+  started and finished.
+- Issue #1 is a mirror of upstream #161 in `urooj-vX/python-semanticversion`. It was **reproduced and fixed**
+  by `gemini-helium` (Gemini free tier, real inference) in 12 of the 18 budgeted requests. Candidate `4542d0b`
+  was verified in a fresh VM: the unchanged reproducer, the existing tests and the local SonarQube gate.
+- Active work took 6 min 28 s. The remaining 5 h 53 min 33 s was idle watching. The reported cost was $0.00.
+- The run stopped cleanly, with no VMs left running. Nothing was published.
+
+By the criteria under [Checking the result](#checking-the-result), the run counts as a six-hour autonomous run: the
+window is 21,600 s, one driver session covers it, and there is no unrecorded operator action. The run log is in
+[`runs/six-hour-watch-20261222/`](../runs/six-hour-watch-20261222/). Its summary can be rebuilt with
+`python3 -I -B scripts/noxx_run_timeline.py runs/six-hour-watch-20261222`. It is a byte-identical export, apart
+from one scrubbed local path. The original state directory was not modified.
 
 ## What "six hours" means here
 
@@ -105,4 +125,5 @@ A run counts as a six-hour autonomous run only if:
 - driver sessions cover the window, apart from recorded interruptions;
 - there is no unrecorded operator action.
 
-Whether it satisfies any hackathon requirement depends on the official rules, which have not been confirmed.
+Whether it satisfies a hackathon requirement is for the organizers to decide. The rules ask for a run log of at least six
+hours in a `runs/` folder, and this is that log.

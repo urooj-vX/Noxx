@@ -1,0 +1,176 @@
+{
+  "driver_restarts": 0,
+  "first_event": "2026-12-22T04:06:35Z",
+  "generated_at": "2026-12-22T10:06:36Z",
+  "issues": [
+    {
+      "dispatches": [
+        {
+          "idempotency_key": "six-hour-watch-20261222-issue-1-d1",
+          "kind": "initial",
+          "omega_run_id": "workflow_run_5e2f51e2-8925-4e5d-a80c-00e71e84a294",
+          "t": "2026-12-22T04:06:40Z"
+        }
+      ],
+      "disposition": "done",
+      "failed_gates": [],
+      "issue": 1,
+      "provenance": {
+        "harness_commit": "41e0117eeaeb62866a639d238d8a210c23fc61d1",
+        "harness_files_sha256": {
+          "semantic_version-2.10.1.dev0.dist-info/METADATA": "05894b3eb596a57070a485315dc1c9201bab34c25545cdd3562c3ee62e8b6573",
+          "tests/test_noxx_issue_161.py": "dc2b46a50d4e839fe5cb33f27cfe8340b5171d50c4afdcc3263e9cb78526c5a6"
+        },
+        "issue": {
+          "author": "urooj-vX",
+          "body_sha256": "7a695aff2348056e1e1c1ad9fc11f6da709f0be6a10d9ee719bf17fd23e28186",
+          "body_truncated": false,
+          "created_at": "2026-12-22T02:31:56Z",
+          "fetched_at": "2026-12-22T04:06:40Z",
+          "payload_sha256": "f997c5bf60b30ec4e537c9d63a703eb9bfbac9e04ea6223aa3d1e3aca584bc9e",
+          "repo": "urooj-vX/python-semanticversion",
+          "state": "open",
+          "updated_at": "2026-12-22T02:31:56Z",
+          "url": "https://github.com/urooj-vX/python-semanticversion/issues/1"
+        },
+        "reproducer_author": "operator (harness file)",
+        "upstream_commit": "2cbbee3154d9011cee873ae3a020cd17c669f6df"
+      },
+      "summary": {
+        "baseline": "41e0117eeaeb62866a639d238d8a210c23fc61d1",
+        "budget": {
+          "max_requests": 18,
+          "run_id": "six-hour-watch-20261222-issue-1",
+          "used": 12
+        },
+        "candidate": "4542d0b2b5b92522170ce35df95b2885a7585a8f",
+        "gates": {
+          "baseline_reproducer_failed": true,
+          "candidate_bound": "4542d0b2b5b92522170ce35df95b2885a7585a8f",
+          "candidate_provenance_verified": true,
+          "existing_tests_pass": true,
+          "reproducer_passes_on_candidate": true,
+          "reproducer_unchanged": true,
+          "sonar_quality_gate": {
+            "analysis_id": "9cddd55c-2111-4085-b386-9574789d85c2",
+            "analysis_revision": "4542d0b2b5b92522170ce35df95b2885a7585a8f",
+            "baseline_analysis": {
+              "analysis_id": "d640d788-9d7b-47c0-9841-0400dd58b914",
+              "ce_task_id": "f5a93b78-3c09-42ec-9563-e7b66e874df5",
+              "revision": "41e0117eeaeb62866a639d238d8a210c23fc61d1",
+              "status": "OK"
+            },
+            "candidate": "4542d0b2b5b92522170ce35df95b2885a7585a8f",
+            "ce_task_id": "5f85b8af-7e99-45bb-85db-d4ef15c7d5f0",
+            "conditions": [
+              {
+                "actualValue": "0.0",
+                "comparator": "LT",
+                "errorThreshold": "80",
+                "metricKey": "new_coverage",
+                "status": "OK"
+              },
+              {
+                "actualValue": "0.0",
+                "comparator": "GT",
+                "errorThreshold": "3",
+                "metricKey": "new_duplicated_lines_density",
+                "status": "OK"
+              },
+              {
+                "actualValue": "0",
+                "comparator": "GT",
+                "errorThreshold": "0",
+                "metricKey": "new_violations",
+                "status": "OK"
+              }
+            ],
+            "details": "All quality gate conditions passed.",
+            "finished_at": 1797912780.426,
+            "gate_project_key": "noxx-python-semanticversion-4542d0b2b5b9-60295979",
+            "materialized": {
+              "commit": "4542d0b2b5b92522170ce35df95b2885a7585a8f",
+              "files": 35,
+              "skipped_non_regular": [
+                "docs/changelog.rst",
+                "docs/credits.rst",
+                "docs/introduction.rst"
+              ],
+              "tree_manifest_sha256": "47e82164dd3f1503d775f8b3a84fec578b7d7a16e24106bf84a89ef9f1d7eb12"
+            },
+            "project_key": "noxx-python-semanticversion-4542d0b2b5b9-60295979",
+            "server_url": "http://localhost:9000",
+            "sonar_status": "OK",
+            "started_at": 1797912750.34,
+            "status": "OK"
+          }
+        },
+        "issue": 1,
+        "outcome": "FIXED_VERIFIED",
+        "product_outcome": "reproduced and fixed",
+        "provider_mode": "gemini",
+        "real_inference": true,
+        "reason": "unchanged reproducer and existing tests pass on the candidate in a fresh guest",
+        "repair_attempts": [
+          {
+            "attempt": 1,
+            "replay_authorized": false,
+            "requests_sent": 12,
+            "status": "completed"
+          }
+        ],
+        "run_id": "six-hour-watch-20261222-issue-1",
+        "spec_sha256": "2ce4ed8817011c7c4763c63995543e9d5ce3696371647ed6419e03d287fd6c1f",
+        "stages": {
+          "repair": {
+            "completed_at": 1797912747.534,
+            "record_sha256": "6d78d2019b2cd70a431e47cc4c49a06377edd5e809a3cadd109ba8d7b85f2774",
+            "vm_runs": [
+              "20261222T093643-a3c1646c"
+            ]
+          },
+          "reproduce": {
+            "completed_at": 1797912403.454,
+            "record_sha256": "9aa477d16efecdb75c6f4c69ae4fcc1e9b5882c678f25f824f8c4d410e87a3f8",
+            "vm_runs": [
+              "20261222T093641-d9cb51ce"
+            ]
+          },
+          "triage": {
+            "completed_at": 1797912401.065,
+            "record_sha256": "b5a7c96aeee492cb50683fc2a51e94fcf6b7b9e168227e6178fcfabed8381794",
+            "vm_runs": []
+          },
+          "verify": {
+            "completed_at": 1797912780.672,
+            "record_sha256": "4dc44ce5c6c9ed73442aed9259295033142287d1a576f542eb66a054c48b149c",
+            "vm_runs": [
+              "20261222T094227-174447e5"
+            ]
+          }
+        }
+      },
+      "title": "[Mirror of upstream #161] `Version()` and `validate()` accept non-ASCII digits such as '1.2.\\u0663'",
+      "url": "https://github.com/urooj-vX/python-semanticversion/issues/1"
+    }
+  ],
+  "last_event": "2026-12-22T10:06:36Z",
+  "not_admitted": [],
+  "queue_id": "six-hour-watch-20261222",
+  "v": 1,
+  "watch": {
+    "deadline_at": "2026-12-22T10:06:35Z",
+    "duration_seconds": 21600,
+    "finished_reason": "duration_reached",
+    "idle_periods_cut_by_crash": 0,
+    "idle_seconds_logged": 21212.8,
+    "label": "noxx",
+    "not_eligible": {},
+    "polls": 72,
+    "polls_failed": 0,
+    "queued": 1,
+    "rate_limited": 0,
+    "repo": "urooj-vX/python-semanticversion",
+    "started_at": "2026-12-22T04:06:35Z"
+  }
+}

@@ -23,6 +23,10 @@ candidate change is listed in the Morning Brief for a human to review.
 **Quick start** (Apple-silicon Mac): `scripts/noxx-setup`, then `scripts/noxx-start`, and open
 <http://127.0.0.1:4400>. See [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md).
 
+**Evidence:** the six-hour unattended run log is in [`runs/`](runs/README.md). Recorded runs, real and
+fixture, are labelled in `web/evidence/` and on the public read-only site. See
+[docs/RELEASE.md](docs/RELEASE.md) for the evidence index and known limitations.
+
 ---
 
 ## Status
@@ -36,8 +40,8 @@ candidate change is listed in the Morning Brief for a human to review.
 | Real Tirion in the VM (Phase 6): signature-verified Tirion v0.5.0.983 in the pinned guest-v5 image; guest loopback relay; restricted host provider broker (one HTTPS host, one Chat Completions path, strict body allowlist, pinned `:free` model, request/token/daily budgets, owner-only key file); `TirionPipeline` (repair in guest-v5, verification in guest-v4) | **Implemented; one real-model repair verified.** On 2026-12-22 `gemini-helium` (Gemini free tier, $0) repaired a mirror of `rbarrois/python-semanticversion#161` in 12 requests. The unchanged reproducer and the existing tests passed in a fresh VM, and the local SonarQube gate was OK for the exact candidate. OpenRouter's free models answered every request with HTTP 429. Otherwise tested with a fake provider |
 | Mock LLM broker, guest repair adapter, mock end-to-end pipeline | **Mock-only.** A deterministic model, no external service, no credentials. It demonstrates the protocol and the rule that verification stays authoritative; it is **not** autonomous repair |
 | `noxx-vmd` service daemon and the `_noxxvm` launchd deployment (`deploy/macos/`) | **Implemented; deployment prepared but not installed.** Tested only in same-user development mode, which is not equivalent to the intended deployment |
-| `noxx night-shift`: Omega-orchestrated queue and label-watch runs on GitHub issues, every stage in a disposable VM; cancel, replay authorization, crash resume, Morning Brief | **Implemented.** Runs executed on real VMs with no model, with the deterministic fixture provider, and with Gemini (one verified repair). A six-hour watch run is in progress. The legacy host pipeline commands are disabled |
-| Local workspace (`web/`): connect a public repository, list its issues with eligibility, compose and approve a plan, start, cancel, authorize a replay, resume, Mission Control and Morning Brief | **Implemented; tested end to end in a browser against real runs** (see [docs/CONTROL.md](docs/CONTROL.md)). Local only; not independently reviewed |
+| `noxx night-shift`: Omega-orchestrated queue and label-watch runs on GitHub issues, every stage in a disposable VM; cancel, replay authorization, crash resume, Morning Brief | **Implemented.** Runs executed on real VMs with no model, with the deterministic fixture provider, and with Gemini (one verified repair). A six-hour unattended watch run completed on 2026-12-22 (log in [`runs/`](runs/README.md)). The legacy host pipeline commands are disabled |
+| Local workspace (`web/`): overview, step-by-step setup checks, a four-step New shift wizard (repository, issues, model and limits, review and start), cancel, authorize a replay, resume, Mission Control and the engineering Morning Brief; plus a guided tour of a real recorded repair | **Implemented; tested end to end in a browser against real runs** (see [docs/CONTROL.md](docs/CONTROL.md)). Local only; not independently reviewed |
 | Recorded demo (`/demo`) | **Read-only** replays of exported runs, with their hashes |
 
 **Outstanding production security requirements:**
@@ -176,7 +180,8 @@ Then set `enabled = true` under `[omega]` in `noxx.toml`.
 
 ## Local workspace
 
-`scripts/noxx-start` serves the workspace on `127.0.0.1:4400` with execution control on. It is a front end to
+`scripts/noxx-start` serves the workspace on `127.0.0.1:4400` with execution control on. It opens on an overview that
+leads to setup, a new shift or the latest report. It is a front end to
 the commands below: it composes and validates plans, and calls `noxx night-shift`. It has no orchestrator of
 its own. The public website and the recorded demo (`scripts/noxx-start --demo`, or a static deployment of
 `web/`) cannot execute anything. See [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) and

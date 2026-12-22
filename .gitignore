@@ -54,6 +54,11 @@ noxx-vmctl
 runs/
 # ...but not the workspace's API routes for runs, which are source code
 !/web/src/app/api/\[source\]/runs/
+# ...and not the published run log (an exported, scrubbed bundle); any other run directory stays ignored
+!/runs/
+/runs/*
+!/runs/README.md
+!/runs/six-hour-watch-20261222/
 ledger/
 slots/
 *.sock

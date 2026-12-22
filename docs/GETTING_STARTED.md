@@ -67,30 +67,37 @@ The workspace listens on `127.0.0.1` only. Execution control works only when the
 
 ## 3. Your first night shift
 
-The first time you open the workspace, it goes to **New shift**.
+The workspace opens on the **Overview**. It says in one sentence whether Noxx is ready, working, finished or
+stopped early, and offers the one action that fits.
 
-1. **Readiness.** The panel on the right checks the runtime, Omega, the VM launcher and images, `gh`, and
-   directory permissions. Fix anything marked red before starting.
-2. **Connect a repository.** Paste a public GitHub URL. Noxx reads the repository's metadata and pins the
-   default branch's current commit.
-   To try a real issue straight away, connect `rbarrois/python-semanticversion`.
-3. **Choose issues.** Every open issue is listed with whether it is eligible and why.
-   - **Eligible** means a reproducer harness has been supplied for it (see the next section).
-   - Issue #161 of `python-semanticversion` ships with one, so it is eligible out of the box.
-   - You can also **watch a label**: for the length of the shift, Noxx polls for open issues with that label
-     and works on the eligible ones.
-4. **Model and limits.** Choose "No model" or a configured free provider. Then set:
-   - the run length (1 to 12 hours);
-   - requests per issue (1 to 20);
-   - repair attempts (1 to 3);
-   - minutes per attempt.
-5. **Review and approve.** The workspace writes the plan to `~/.noxx-dev/plans/`, and the runtime's own
-   validator reads it back. The plan card shows exactly what was validated. Type the queue id to confirm,
-   then **Start run**.
-6. **Mission Control** opens on the new run. You can close the browser or stop the workspace: the run keeps
-   going. When you come back, the workspace shows the state recorded by the runtime.
-7. **Morning Brief.** When the run ends, open the brief from Mission Control. You can export
-   `morning-report.md` or print it.
+- **Setup** (`/live/setup`) checks this Mac live: platform, install, VM images, the connected workspace, the GitHub
+  CLI and an optional model key. Each step shows its command, how to tell it worked and what the Mac reports
+  now. Press **Check again** after running a command. The model-key step is optional and can be skipped.
+- **New shift** (`/live/launch`) is a four-step wizard. A step unlocks only when the one before it is valid, and
+  **Back** keeps your choices. An unfinished draft is kept in the browser.
+  1. **Repository.** Pick a connected repository or paste a public GitHub URL. Noxx reads the repository's
+     metadata and pins the default branch's current commit. To try a real issue straight away, use
+     `rbarrois/python-semanticversion`.
+  2. **Issues.** Issues that come with a failing test are listed as **Ready to work on**; the rest are collapsed
+     under **need a reproducer first**. Issue #161 of `python-semanticversion` ships with a reproducer, so it
+     is ready out of the box. Alternatively, **watch a label**: for the whole shift, Noxx checks for open issues
+     with that label and works on the ready ones.
+  3. **Model and limits.** The default is **No model**: issues are reproduced and verified, and no repair is
+     attempted, at $0. A free provider (Gemini or OpenRouter) appears only once its key file is in place and
+     owner-only. Gemini also asks you to confirm that the key's project has no billing account. Choose the run
+     length (1 to 12 hours). Under **Advanced limits**, set requests per issue (1 to 20), repair attempts (1 to 3)
+     and minutes per attempt. The page states the most the shift can spend.
+  4. **Review and start.** The workspace writes the plan to `~/.noxx-dev/plans/`, and the runtime's own
+     validator reads it back. The plan card shows exactly what was validated, with a preflight of the local
+     checks. Type the plan's name to confirm, then **Start run**.
+- **Mission Control** opens on the new run. You can close the browser or stop the workspace: the run keeps
+  going. When you come back, the Overview shows the state recorded by the runtime, and any verified fixes
+  waiting for your review.
+- **Morning Brief.** When the run ends, open the report from the Overview or Mission Control. It is an
+  engineering handover in five sections: summary, issue-by-issue analysis, verification, operations and human
+  handover. You can copy it as Markdown, download it, print it, or open the runtime's own `morning-report.md`.
+
+To see the whole journey without setting anything up, take the guided tour of a real recorded repair at `/tour`.
 
 ## Making an issue eligible
 
@@ -145,7 +152,7 @@ run as a fixture.
 .venv/bin/python scripts/noxx_fixture_plan.py --delay-seconds 20
 ```
 
-The plan appears under **Saved plans** on the New shift page.
+The plan appears under **Saved plans** at the bottom of the New shift page.
 
 ## Troubleshooting
 
