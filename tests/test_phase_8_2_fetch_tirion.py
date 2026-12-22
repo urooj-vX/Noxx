@@ -84,7 +84,7 @@ class FetchTirionTests(unittest.TestCase):
         out = self.tmp / "out"
         self.assertEqual(sorted(p.name for p in out.iterdir()), ["LICENSE", "LICENSE_THIRD_PARTY.txt", "provenance.json", "tirion"])
         self.assertEqual(sha(out / "tirion"), self.pins["executable_sha256"])
-        self.assertEqual(oct((out / "tirion").stat().st_mode & 0o777), "0o755")
+        self.assertEqual(oct((out / "tirion").stat().st_mode & 0o777), "0o700")
         prov = json.loads((out / "provenance.json").read_text())
         self.assertEqual((prov["gpg"], prov["static_aarch64_elf"]), ("VALIDSIG ok", True))
         self.assertEqual(prov["signatures"]["test-archive.tar.gz"]["subkey"], self.pins["signing_subkey"])

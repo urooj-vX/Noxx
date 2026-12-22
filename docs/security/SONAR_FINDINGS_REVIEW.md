@@ -1,7 +1,12 @@
 # SonarQube Cloud findings: individual review
 
-These are the 18 open vulnerabilities on pull request #1, from the CI analysis of commit `3407b64`
-(2026-12-22). Line numbers refer to that commit.
+These are the 18 open vulnerabilities on pull request #1. They were first reported by the CI analysis of commit
+`3407b64` and are still open in the analysis of `5007897`, the last analysed head (2026-12-22).
+
+**Revalidated against the release candidate** (`feat/product-redesign`, 2026-12-22). Line numbers below are those
+of that analysis. Every flagged file except `scripts/vm_fetch_tirion.py` is byte-identical between `5007897` and the
+release candidate (`git diff --quiet 5007897 -- <files>`). Each flagged line was re-read in the final code, and each
+assessment below still holds. One finding, #15, is now **fixed in code** and is no longer proposed for Accept.
 
 Each finding below was read against its code and judged on four questions:
 - who supplies the input;
@@ -15,8 +20,8 @@ SonarQube Cloud offers two resolutions for a vulnerability:
 - **False positive:** the finding is wrong for this code; the vulnerability it describes does not exist.
 - **Accept:** the finding describes the code accurately, but the behaviour is intended and its risk is acceptable.
 
-The proposed classification is **False positive** for 16 findings and **Accept** for 2 (#1 and #15). The SHA-1 use
-and the 755 permission are real and deliberate, so calling them false positives would be inaccurate.
+The proposed classification is **False positive** for 16 findings and **Accept** for 1 (#1); #15 is fixed in code.
+The SHA-1 use is real and deliberate, so calling it a false positive would be inaccurate.
 
 Earlier fixes from this review:
 - `7e44626`: three findings in `night_shift.py`, fixed in code.
@@ -57,12 +62,12 @@ Chat Completions requests and nothing else.
 | 7 | pythonsecurity:S8707 | `scripts/phase8_pull_the_plug.py:50` | **False positive.** Same pattern; `mkdir` defaults to `exist_ok=False`. | **False positive**. |
 | 8 | pythonsecurity:S8707 | `scripts/phase8_sonar_fixture_demo.py:67` | **False positive.** Same pattern. | **False positive**. |
 | 9 | pythonsecurity:S8707 | `scripts/phase8_watch_fixture_demo.py:60` | **False positive.** Same pattern. | **False positive**. |
-| 10–11 | pythonsecurity:S8707 | `scripts/vm_build_image.py:144, 150` | **False positive.** These lines read the Tirion directory that the operator gives. The executable is included in the image only if its SHA-256 and size match `tirion_pins.json` (line 150); otherwise the build stops. A different path cannot put different content into the image. | **False positive**. |
-| 12–14 | pythonsecurity:S8707 | `scripts/vm_fetch_tirion.py:130, 133, 137` | **False positive**, with one optional hardening noted below. The script writes the verified files into the operator's output directory, after the archive's signatures (two verifiers), the key, the archive and the executable have all been checked against pins. | **False positive**. |
-| 15 | python:S2612 (permissions) | `scripts/vm_fetch_tirion.py:133` (`chmod 0o755`) | **Accurate, and intended.** This makes the verified Tirion executable executable. The directory it sits in is created 0700 when it is new (line 130; an existing directory keeps its mode), and its default location is under `~/.noxx-dev`, which `noxx-setup` creates owner-only. So no other account can reach the file. The executable is copied into the guest image and runs only inside the VM. | **Accept**: the executable must be executable; the restriction comes from its owner-only directory. |
-| 16 | pythonsecurity:S8707 | `src/noxx/vm/stage_cli.py:503` | **False positive.** This is the operator's `prepare` subcommand on the host. It reads the spec file named by `--spec-json` and creates a run store under `--state-dir`. Omega's stages do not call `prepare`. They receive a run store that `prepare` already created, and their inputs are validated by `RunStore`. | **False positive**. |
-| 17 | pythonsecurity:S6350 (command argument injection) | `src/noxx/vm/night_shift.py:232` (`_git`) | **False positive.** Every value that reaches git comes from a plan that `load_plan` has already validated: a repository matching `_GH_REPO` (anchored with `\Z` since `7e44626`), a commit matching 40 lowercase hex characters, and integer issue numbers. Repositories are passed as an `https://github.com/…` URL, so no value can begin with `-` and be read as an option. Hooks, fsmonitor and `protocol.file` are disabled for every git call. | **False positive**. |
-| 18 | pythonsecurity:S6680 (loop condition from input) | `src/noxx/vm/night_shift.py:553` | **False positive.** The polling loop `while time.time() < deadline or cancel_sent` has two bounds. The deadline comes from the plan's `max_queue_seconds`, which `load_plan` limits to 60–86,400 s and checks as a number, which also rejects NaN and infinity (since `7e44626`). Once a cancel is sent, the loop stops after 180 s however Omega responds. Each pass sleeps 2 s. | **False positive**. |
+| 10–11 | pythonsecurity:S8707 | `scripts/vm_build_image.py:144, 150` | **False positive.** These lines read files from the Tirion directory that the operator gives. Line 144 reads the executable, which goes into the image only if its SHA-256 and size match `tirion_pins.json` (line 146); otherwise the build stops. Line 150 reads the two licence texts, which are copied as non-executable files (mode 0644). A different path cannot put a different executable into the image. | **False positive**. |
+| 12–14 | pythonsecurity:S8707 | `scripts/vm_fetch_tirion.py:130, 133, 137` (now 130, 135, 139) | **False positive**, with one optional hardening noted below. The script writes the verified files into the operator's output directory, after the archive's signatures (two verifiers), the key, the archive and the executable have all been checked against pins. | **False positive**. |
+| 15 | python:S2612 (permissions) | `scripts/vm_fetch_tirion.py:133` (`chmod 0o755`) | **Accurate. Fixed in code.** The host never runs this file. `vm_build_image.py` re-hashes it and writes it into the guest image with its own explicit mode (`0o100755`, line 148), so the host copy does not need to be executable by anyone else. The host copy is now `0o700`. `tests/test_phase_8_2_fetch_tirion.py` asserts the new mode, and the guest image is unchanged. | **Fixed** (no status change needed; it closes on the next analysis). |
+| 16 | pythonsecurity:S8707 | `src/noxx/vm/stage_cli.py:507` | **False positive.** This is the operator's `prepare` subcommand on the host. It reads the spec file named by `--spec-json` and creates a run store under `--state-dir`. Omega's stages do not call `prepare`. They receive a run store that `prepare` already created, and their inputs are validated by `RunStore`. | **False positive**. |
+| 17 | pythonsecurity:S6350 (command argument injection) | `src/noxx/vm/night_shift.py:238` (`_git`) | **False positive.** Every value that reaches git comes from a plan that `load_plan` has already validated: a repository matching `_GH_REPO` (anchored with `\Z` since `7e44626`), a commit matching 40 lowercase hex characters, and integer issue numbers. Repositories are passed as an `https://github.com/…` URL, so no value can begin with `-` and be read as an option. Hooks, fsmonitor and `protocol.file` are disabled for every git call. | **False positive**. |
+| 18 | pythonsecurity:S6680 (loop condition from input) | `src/noxx/vm/night_shift.py:559` | **False positive.** The polling loop `while time.time() < deadline or cancel_sent` has two bounds. The deadline comes from the plan's `max_queue_seconds`, which `load_plan` limits to 60–86,400 s and checks as a number, which also rejects NaN and infinity (since `7e44626`). Once a cancel is sent, the loop stops after 180 s however Omega responds. Each pass sleeps 2 s. | **False positive**. |
 
 ## Optional hardening (not a vulnerability)
 
@@ -83,3 +88,30 @@ known after the next CI analysis.
 
 Some VM-dependent backend tests skip on GitHub's hosted runners, because those runners cannot start nested
 virtual machines. Their coverage is therefore not counted in CI, even though they run on a developer Mac.
+
+## Why the remaining 17 are not "fixed" in code
+
+A fix for the path findings (S8707) would mean confining each operator tool's `--out`, `--spec-json` or key-file
+arguments to one fixed directory. These are hand-run command-line tools. The operator already owns every path they
+could name. A confinement would remove legitimate use and add no protection. The two runtime findings (#17 and #18)
+are already guarded by `load_plan`'s validation and by the loop's two independent bounds. Changing the code only to
+silence the analyser, for example by wrapping values in a no-op sanitiser, would hide the analysis rather than
+improve the code, so it was not done.
+
+## Quality gate on pull request #1 (analysis of `5007897`)
+
+| Condition | Threshold | Value | Status |
+|---|---|---|---|
+| Security rating on new code | A | D (the 18 vulnerabilities) | **failing** |
+| Reliability rating on new code | A | A | passing |
+| Maintainability rating on new code | A | A | passing |
+| Coverage on new code | ≥ 80% | 81.4% | passing |
+| Duplicated lines on new code | ≤ 3% | 0.5% | passing |
+| Security hotspots reviewed | 100% | 100% | passing |
+
+Security is the only failing condition. The gate has not been changed or weakened. Once the maintainer approves the
+resolution of findings #1–14 and #16–18 and the statuses are set in SonarQube Cloud, and #15 closes on the next
+analysis, every condition is met. The gate must then also pass on `main` after the merge.
+
+There are also 13 open code smells (maintainability). They do not affect the gate, because maintainability is
+rated A. One of them was in `web/src/components/control/shift.tsx`, which the redesign removed.

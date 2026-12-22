@@ -130,7 +130,9 @@ def _main(out: Path, src: Path | None, work: Path) -> int:
     out.mkdir(parents=True, exist_ok=True, mode=0o700)
     for n in PINS["members"]:
         shutil.copyfile(stage / n, out / n)
-    os.chmod(out / "tirion", 0o755)
+    # Owner-only: the host never runs this file. vm_build_image.py re-hashes it and writes it into the guest image
+    # with its own explicit mode, so the guest's copy does not depend on this one.
+    os.chmod(out / "tirion", 0o700)
     prov = {"release": PINS["release"], "archive_sha256": PINS["archive_sha256"],
             "executable_sha256": PINS["executable_sha256"], "signatures": res, "gpg": "VALIDSIG ok",
             "static_aarch64_elf": True}
