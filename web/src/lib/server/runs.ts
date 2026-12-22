@@ -14,6 +14,7 @@ import { cache } from "react";
 import { lstat, readdir, readFile, realpath } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import { checkSeal } from "@/lib/evidence/canonical";
+import { byCodeUnit } from "@/lib/sort";
 import { readCandidateFiles, type CandidateFiles } from "@/lib/evidence/git-blobs";
 import { scrubDeep, scrubString } from "@/lib/evidence/scrub";
 import { deriveRun, listItem } from "@/lib/domain/derive";
@@ -93,7 +94,7 @@ const discover = cache(async (id: SourceId): Promise<Map<string, string>> => {
   }
   let names: string[] = [];
   try {
-    names = (await readdir(src.root)).sort();
+    names = (await readdir(src.root)).sort(byCodeUnit);
   } catch {
     return out;
   }

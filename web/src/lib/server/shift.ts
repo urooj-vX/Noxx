@@ -14,6 +14,7 @@ import { lstat, mkdir, readdir, readFile, rename, stat, writeFile } from "node:f
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import { checkPlan, type ControlConfig, type PlanResult } from "@/lib/server/control";
+import { byCodeUnit } from "@/lib/sort";
 
 type Cfg = Extract<ControlConfig, { enabled: true }>;
 
@@ -247,7 +248,7 @@ export async function plansDirExists(cfg: Cfg) {
   return stat(cfg.plansDir).then((s) => s.isDirectory()).catch(() => false);
 }
 export async function listPlanFiles(cfg: Cfg): Promise<string[]> {
-  return (await readdir(cfg.plansDir).catch(() => [] as string[])).filter((f) => f.endsWith(".json")).sort().reverse();
+  return (await readdir(cfg.plansDir).catch(() => [] as string[])).filter((f) => f.endsWith(".json")).sort(byCodeUnit).reverse();
 }
 
 /** Whether each provider's key file exists and is owner-only. The contents are never read here. */

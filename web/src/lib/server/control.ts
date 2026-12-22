@@ -15,6 +15,7 @@ import { closeSync, constants as FS, openSync } from "node:fs";
 import { lstat, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve, sep } from "node:path";
+import { byCodeUnit } from "@/lib/sort";
 
 export const PLAN_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.json$/;
 export const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -190,7 +191,7 @@ export async function checkPlan(cfg: Extract<ControlConfig, { enabled: true }>, 
 export async function listPlans(cfg: Extract<ControlConfig, { enabled: true }>): Promise<PlanResult[]> {
   let names: string[];
   try {
-    names = (await readdir(cfg.plansDir)).filter((n) => PLAN_FILE.test(n)).sort().slice(0, 50);
+    names = (await readdir(cfg.plansDir)).filter((n) => PLAN_FILE.test(n)).sort(byCodeUnit).slice(0, 50);
   } catch {
     return [];
   }

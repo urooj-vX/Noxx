@@ -2,6 +2,7 @@
  * Pure derivation from raw backend artifacts to the view model. No I/O, no clocks except RawRun.now,
  * so every rule here is unit-tested against recorded runs.
  */
+import { byCodeUnit } from "@/lib/sort";
 import type {
   AttemptView,
   AttentionItem,
@@ -73,7 +74,6 @@ function resumedStarts(events: RawEvent[]): number[] {
 }
 
 /** Ordinal string order (UTF-16 code units), the same as Array.prototype.sort's default, stated explicitly. */
-const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 function issueActive(events: RawEvent[], issue: number): boolean {
   let active = false;

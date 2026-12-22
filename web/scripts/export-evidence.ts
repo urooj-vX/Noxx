@@ -15,6 +15,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { scrubDeep, scrubString } from "../src/lib/evidence/scrub.ts";
 import { readCandidateFiles } from "../src/lib/evidence/git-blobs.ts";
+import { byCodeUnit } from "../src/lib/sort.ts";
 
 const args = new Map<string, string>();
 for (let i = 2; i < process.argv.length; i += 2) args.set(process.argv[i]!.replace(/^--/, ""), process.argv[i + 1] ?? "");
@@ -43,7 +44,7 @@ function copy(rel: string, transform?: (text: string) => string) {
   writeFileSync(dst, text);
   manifest.push({ path: rel, original_sha256: sha(raw), exported_sha256: sha(text), scrubbed: sha(raw) !== sha(text) });
 }
-const list = (rel: string) => (existsSync(join(state, rel)) ? readdirSync(join(state, rel)).sort() : []);
+const list = (rel: string) => (existsSync(join(state, rel)) ? readdirSync(join(state, rel)).sort(byCodeUnit) : []);
 
 for (const f of ["events.jsonl", "morning-report.json", "morning-report.md", "queue.json", "watch.json"]) copy(f);
 for (const f of list("queue.d")) if (/^\d+\.json$/.test(f)) copy(`queue.d/${f}`);
