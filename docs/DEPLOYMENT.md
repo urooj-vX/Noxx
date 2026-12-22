@@ -77,3 +77,15 @@ POST) and `/api/live/runs/x/head` return 404.
 
 Vercel's Hobby plan is for personal, non-commercial use. Noxx is an unmonetised open-source project; whether it
 qualifies is the account owner's decision.
+
+## Production deployment
+
+| | |
+|---|---|
+| URL | <https://noxx-ashen.vercel.app> |
+| Vercel project | `noxx`, on the Hobby plan, deployed with the Vercel CLI |
+| Source | `web/` from `main` at `b634292`, exported with `git archive` so that no working-copy files were uploaded |
+| Environment | `NOXX_PUBLIC=1` (Production and Preview) and `NOXX_ALLOWED_HOSTS=noxx-ashen.vercel.app` (Production). Nothing else is set. |
+
+The checks under *After deploying* were run against the URL on 2026-12-22, and all passed. The project's second
+generated domain and per-deployment URLs are not allowed hosts; Vercel's deployment protection redirects them.

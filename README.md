@@ -23,6 +23,8 @@ candidate change is listed in the Morning Brief for a human to review.
 **Quick start** (Apple-silicon Mac): `scripts/noxx-setup`, then `scripts/noxx-start`, and open
 <http://127.0.0.1:4400>. See [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md).
 
+**Public site (read-only):** <https://noxx-ashen.vercel.app>. It has a guided tour of the real six-hour repair and its Morning Brief.
+
 **Evidence:** the six-hour unattended run log is in [`runs/`](runs/README.md). Recorded runs, real and
 fixture, are labelled in `web/evidence/` and on the public read-only site. See
 [docs/RELEASE.md](docs/RELEASE.md) for the evidence index and known limitations.

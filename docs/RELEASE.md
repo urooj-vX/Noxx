@@ -43,7 +43,11 @@ claims hackathon compliance: the official rules have not been confirmed by the o
 - [x] Public read-only mode has been checked locally on the production build of the release candidate. Live and
   control routes return 404, other hosts get 421, recorded runs are labelled, and pages contain no `/live` links
   and no local paths.
-- [ ] Deployed on Vercel Hobby and checked over HTTPS at the production URL.
+- [x] Deployed on Vercel Hobby at <https://noxx-ashen.vercel.app> (from `main` at `b634292`, on 2026-12-22) and checked over HTTPS. Every
+  page returns 200, while `/live*`, `/api/live/*`, `/api/control/*` (GET and POST), path traversal, `/.env` and
+  `/.vercel/*` return 404. No page contains a local path or credential. HSTS and the security headers are present. The
+  tour, report copy and download, and fixture labels work, with no layout overflow or console errors at 1440, 820 and
+  390 px.
 
 **Security**
 - [ ] Independent security review (`docs/security/PHASE_5_EXTERNAL_REVIEW_GUIDE.md`).
@@ -71,6 +75,10 @@ claims hackathon compliance: the official rules have not been confirmed by the o
   There is no installer, no GitHub sign-in in the browser and no cloud execution.
 - **Root cause is not established by Noxx.** Noxx proves that a change makes the original failing test pass without
   breaking the existing tests. The model's own explanation is shown and labelled unverified.
+- **Known accessibility gaps.** The dimmed line numbers in the diff viewer (shown open in tour chapter 4) are below WCAG AA
+  contrast: about 3:1 instead of 4.5:1. The code lines themselves pass. On Mission Control, one small run-time figure
+  measures 4.44:1. Both were found by axe on the production site after the release build, and were left unchanged under
+  the release freeze.
 - **No usability testing with real users.** The redesigned journey was checked in a browser by its author
   (`docs/PRODUCT_REDESIGN.md`), not with outside users.
 

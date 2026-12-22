@@ -4,6 +4,24 @@ This document holds the material for the submission: a project description, a de
 minutes, and a checklist mapped to the published rules. Every claim here is backed by evidence in this repository.
 Whether the project meets a rule is for the organizers to decide; this document does not claim compliance.
 
+## Submission package
+
+| Item | Link |
+|---|---|
+| Repository (public, MIT) | <https://github.com/urooj-vX/Noxx> |
+| Live public site (read-only; recorded runs only) | <https://noxx-ashen.vercel.app> |
+| Guided tour of the real six-hour repair | <https://noxx-ashen.vercel.app/tour> |
+| Engineering Morning Brief of that run | <https://noxx-ashen.vercel.app/demo/r/semver-real-repair/brief> |
+| Proof of the repair (failing test, diff, verification, SonarQube gate) | <https://noxx-ashen.vercel.app/demo/r/semver-real-repair/proof/1> |
+| Six-hour run log (`runs/`) | <https://github.com/urooj-vX/Noxx/tree/main/runs> |
+| Pull-the-plug test (deterministic fixture, labelled) | <https://noxx-ashen.vercel.app/demo/r/inventory-crash-recovery/replay> |
+| SonarQube Cloud project (gate passing on `main`) | <https://sonarcloud.io/project/overview?id=urooj-vX_Noxx> |
+| Install and run on a Mac | <https://github.com/urooj-vX/Noxx/blob/main/docs/GETTING_STARTED.md> |
+| Limitations and evidence index | <https://github.com/urooj-vX/Noxx/blob/main/docs/RELEASE.md> |
+
+The public site cannot start, cancel or control anything. Its execution routes answer 404. It serves only the recorded
+runs committed under `web/evidence/`.
+
 ## Project description
 
 **Noxx: clock out, and let Noxx clock in.**
@@ -39,7 +57,8 @@ left no VMs running. The full log is in [`runs/`](../runs/README.md).
 never claimed: Noxx proves the fix, and labels the model's own explanation as unverified. Known limitations are in
 [RELEASE.md](RELEASE.md).
 
-**Try it.** The public site (read-only) has a six-chapter guided tour of the real repair, and its full Morning Brief.
+**Try it.** The public site, <https://noxx-ashen.vercel.app>, is read-only. It has a six-chapter guided tour of the real repair and that run's full
+Morning Brief.
 To run Noxx on an Apple-silicon Mac, follow [GETTING_STARTED.md](GETTING_STARTED.md).
 
 ## Demo video script (2 min 50 s)
@@ -79,4 +98,5 @@ PM IST**. "Done" means the evidence exists; it is not a claim that a rule is met
 | Feedback form on Tirion and Omega | To do | Maintainer |
 | Every team member registered on WeMakeDevs | To do | Maintainer |
 | No secrets committed | Checked | The repository was scanned for keys and local paths before each push |
+| Public demo (not required by the rules) | Done | <https://noxx-ashen.vercel.app>, deployed on Vercel's Hobby plan at no cost |
 | Social posts (optional) | Optional | Maintainer |

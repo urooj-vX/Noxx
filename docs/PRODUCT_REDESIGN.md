@@ -148,7 +148,11 @@ Checks run on the production build, against isolated scratch state (scratch runs
 
 - `vitest`: 227 tests pass (new: handover, setup steps, overview states, wizard, tour and page tests). `tsc` is clean, and `eslint` reports 0 errors.
 - 46 browser interaction checks passed in headless Chromium without extensions. They covered both paths from the landing page, tour navigation (buttons, tabs, keys), setup copy, skip and resume, recheck, and the launch → setup redirect. In the wizard: refusal of a non-GitHub repository, locked steps, Back, draft resume, compose and preflight. In the report: copy, download, print and the view toggle. They also covered overview review links and the public site (no `/live` links, `/live*` returns 404).
-- axe (WCAG 2.1 AA) found no violations on the landing page, tour, setup, overview, every wizard step or the report.
+- axe (WCAG 2.1 AA) found no violations on the landing page, the tour's last chapter, setup, overview, every wizard step
+  or the report. *Correction (2026-12-22):* the production site was then checked on every tour chapter. Chapters 1–3, 5
+  and 6 pass. Chapter 4 shows the diff open, and the diff viewer's dimmed line numbers fail colour contrast (about 3:1).
+  On Mission Control, one small run-time figure measures 4.44:1 against the 4.5:1 required. Both are recorded as known
+  limitations in `docs/RELEASE.md`.
 - No horizontal overflow and no console errors at 1440, 820 and 390 px on the ten required screens.
 
 Not done or not claimed:
