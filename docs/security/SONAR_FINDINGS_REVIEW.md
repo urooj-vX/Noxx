@@ -1,0 +1,78 @@
+# SonarQube Cloud findings: individual review
+
+These are the 18 open vulnerabilities on pull request #1, from the CI analysis of commit `3407b64`
+(2026-12-22). Line numbers refer to that commit.
+
+Each finding below was read against its code and judged on four questions:
+- who supplies the input;
+- which trust boundary, if any, the input crosses;
+- what validation already applies;
+- what an attacker could gain.
+
+None of the statuses has been changed in SonarQube Cloud. Each change needs the maintainer's approval.
+
+Earlier fixes from this review:
+- `7e44626`: three findings in `night_shift.py`, fixed in code.
+- `9c8b9fb`: six workspace findings, fixed in code.
+- `3407b64`: eight CI findings, which ran tools through `npx`, fixed by calling the lockfile binaries directly.
+- `675c6bb`: four reliability findings (S2871, sorting without a comparator).
+
+## The trust model these scripts run in
+
+Noxx has three kinds of executable code:
+
+1. **Runtime code** handles untrusted input:
+   - repository content and GitHub issue text;
+   - model output from inside the VM;
+   - the workspace's HTTP requests.
+   This code is where path and argument validation matters, and it is enforced there. Examples are
+   `night_shift.load_plan`, the broker's request allowlist, `control.ts`, and the path checks for harnesses and
+   evidence.
+2. **Operator scripts** (`scripts/*.py`) are command-line tools the operator runs by hand, with the operator's own
+   account and arguments. They are never called by the runtime, the workspace or a model. They cross no trust
+   boundary: whoever can pass them a path can already read and write that path themselves.
+3. **Build scripts** fetch and verify pinned third-party artifacts. Their inputs are checked against hashes and
+   signatures pinned in the repository.
+
+Rule S8707's message reads "Path Traversal via faulty LLM-supplied CLI arguments". It assumes an AI agent might
+call these scripts with arguments a model chose. No component of Noxx does that. The only model in the system
+runs inside a disposable VM, and it reaches the host only through the provider broker, which accepts
+Chat Completions requests and nothing else.
+
+## Findings
+
+| # | Rule | File:line | Assessment | Recommended resolution |
+|---|---|---|---|---|
+| 1 | python:S4790 (weak hash) | `scripts/openpgp_verify.py:38` | **False positive.** SHA-1 is used only to compute an OpenPGP v4 key fingerprint, whose format the standard fixes (RFC 4880 §12.2, RFC 9580 §5.5.4). The fingerprint is compared with a value pinned in the repository. Forging a key with the same fingerprint would need a second preimage, not a collision. The key file itself is also pinned by SHA-256 (`vm_fetch_tirion.py:96`). Signatures are accepted only with SHA-256 or SHA-512 (`HASH`, line 6); SHA-1 signatures are refused. | Mark **Safe**. |
+| 2–4 | pythonsecurity:S8707 | `scripts/openpgp_verify.py:68, 76, 95` | **False positive.** `verify()` opens the key, signature and data files that the operator names on the command line (`sys.argv`). It only reads them, and it crosses no boundary. Its only caller in the repository, `vm_fetch_tirion.py`, passes files from its own temporary working directory. | Mark **Safe**. |
+| 5 | pythonsecurity:S8707 | `scripts/phase6_real_repair.py:86` | **False positive.** The `--out` path is the operator's. `mkdir(exist_ok=False, mode=0o700)` refuses an existing directory, so nothing is overwritten. | Mark **Safe**. |
+| 6 | pythonsecurity:S8707 | `scripts/phase7_omega_demo.py:155` | **False positive.** Same pattern: the operator's `--out`, `exist_ok=False`. | Mark **Safe**. |
+| 7 | pythonsecurity:S8707 | `scripts/phase8_pull_the_plug.py:50` | **False positive.** Same pattern; `mkdir` defaults to `exist_ok=False`. | Mark **Safe**. |
+| 8 | pythonsecurity:S8707 | `scripts/phase8_sonar_fixture_demo.py:67` | **False positive.** Same pattern. | Mark **Safe**. |
+| 9 | pythonsecurity:S8707 | `scripts/phase8_watch_fixture_demo.py:60` | **False positive.** Same pattern. | Mark **Safe**. |
+| 10–11 | pythonsecurity:S8707 | `scripts/vm_build_image.py:144, 150` | **False positive.** These lines read the Tirion directory that the operator gives. The executable is included in the image only if its SHA-256 and size match `tirion_pins.json` (line 150); otherwise the build stops. A different path cannot put different content into the image. | Mark **Safe**. |
+| 12–14 | pythonsecurity:S8707 | `scripts/vm_fetch_tirion.py:130, 133, 137` | **False positive**, with one optional hardening noted below. The script writes the verified files into the operator's output directory, after the archive's signatures (two verifiers), the key, the archive and the executable have all been checked against pins. | Mark **Safe**. |
+| 15 | python:S2612 (permissions) | `scripts/vm_fetch_tirion.py:133` (`chmod 0o755`) | **False positive.** This makes the verified Tirion executable executable. The directory it sits in is created 0700 when it is new (line 130; an existing directory keeps its mode), and its default location is under `~/.noxx-dev`, which `noxx-setup` creates owner-only. So no other account can reach the file. The executable is copied into the guest image and runs only inside the VM. | Mark **Safe**. |
+| 16 | pythonsecurity:S8707 | `src/noxx/vm/stage_cli.py:503` | **False positive.** This is the operator's `prepare` subcommand on the host. It reads the spec file named by `--spec-json` and creates a run store under `--state-dir`. Omega's stages do not call `prepare`. They receive a run store that `prepare` already created, and their inputs are validated by `RunStore`. | Mark **Safe**. |
+| 17 | pythonsecurity:S6350 (command argument injection) | `src/noxx/vm/night_shift.py:232` (`_git`) | **False positive.** Every value that reaches git comes from a plan that `load_plan` has already validated: a repository matching `_GH_REPO` (anchored with `\Z` since `7e44626`), a commit matching 40 lowercase hex characters, and integer issue numbers. Repositories are passed as an `https://github.com/…` URL, so no value can begin with `-` and be read as an option. Hooks, fsmonitor and `protocol.file` are disabled for every git call. | Mark **Safe**. |
+| 18 | pythonsecurity:S6680 (loop condition from input) | `src/noxx/vm/night_shift.py:553` | **False positive.** The polling loop `while time.time() < deadline or cancel_sent` has two bounds. The deadline comes from the plan's `max_queue_seconds`, which `load_plan` limits to 60–86,400 s and checks as a number, which also rejects NaN and infinity (since `7e44626`). Once a cancel is sent, the loop stops after 180 s however Omega responds. Each pass sleeps 2 s. | Mark **Safe**. |
+
+## Optional hardening (not a vulnerability)
+
+`vm_fetch_tirion.py` creates its output directory with `exist_ok=True` and copies files into it with
+`shutil.copyfile`, which follows a symlink already sitting at the destination. Only the operator's own account
+could place such a symlink, so this crosses no boundary. Still, a cheap defensive change would make the
+script refuse an output directory that is not an owner-only real directory, and refuse destination entries that
+are symlinks. It is not made here, to keep the frozen build scripts unchanged. Proposed for review.
+
+## Coverage condition
+
+The gate also requires 80% coverage of new code. On `3407b64` it measured 47.9%. The backend's new code was
+already 88% covered. The gap was the workspace's React components and pages, which had almost no tests.
+
+Commits `ad18fba` and `5ece539` add behavioural tests that raise web/src line coverage from 32% to 90%. No
+coverage exclusions were added and the coverage settings were not changed. The figure the gate reports will be
+known after the next CI analysis.
+
+Some VM-dependent backend tests skip on GitHub's hosted runners, because those runners cannot start nested
+virtual machines. Their coverage is therefore not counted in CI, even though they run on a developer Mac.
