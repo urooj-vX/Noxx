@@ -142,3 +142,28 @@ describe("tampered evidence never feeds a claim", () => {
     expect(good.issues[0]!.productOutcome).toBe("reproduced and fixed");
   });
 });
+
+describe("a repair attempt the driver is still running", () => {
+  const mk = (name: string, interrupted: boolean) => {
+    const st = join(root, name);
+    mkdirSync(join(st, "issues", "7", "attempts"), { recursive: true });
+    const now = Date.now() / 1000;
+    const ev = [
+      { t: now - 30, ts: "x", event: "driver_started", resumed: false },
+      { t: now - 20, ts: "x", event: "omega_run_started", issue: 7 },
+      ...(interrupted ? [{ t: now - 5, ts: "x", event: "driver_interrupted", signal: "SIGTERM" }] : []),
+    ];
+    writeFileSync(join(st, "events.jsonl"), ev.map((e) => JSON.stringify(e)).join("\n") + "\n");
+    writeFileSync(join(st, "issues/7/spec.json"), JSON.stringify({ issue: { id: 7, title: "t" } }));
+    writeFileSync(join(st, "issues/7/attempts/1.started.json"), JSON.stringify({ attempt: 1, started_at: now - 10, pid: 1 }));
+  };
+  it("is in progress while the driver runs, and uncertain only once it is gone", async () => {
+    mk("attempt-running", false);
+    mk("attempt-interrupted", true);
+    const running = (await loadRun("live", "attempt-running"))!;
+    expect(running.issues[0]!.attempts[0]!.uncertain).toBe(false);
+    expect(running.issues[0]!.disposition).not.toBe("blocked");
+    const gone = (await loadRun("live", "attempt-interrupted"))!;
+    expect(gone.issues[0]!.attempts[0]!.uncertain).toBe(true);
+  });
+});

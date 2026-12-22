@@ -373,17 +373,20 @@ function issueView(raw: RawRun, issueIn: RawIssue, driverAlive: boolean, mr: Obj
   const providerMode = s(report?.provider_mode) ?? s(obj(issue.stages.repair?.provenance)?.["provider_mode"]) ?? s(spec?.provider?.mode);
   const real = b(report?.real_inference) ?? b(obj(issue.stages.repair?.provenance)?.["real_inference"]);
   const providerRaw = obj(fix?.["provider"]) ?? obj(obj(issue.attempts[issue.attempts.length - 1]?.finished?.detail)?.["provider"]);
+  // An attempt the driver is still running is in progress, not uncertain: uncertainty needs the driver to be gone.
+  const working = issueActive(raw.events, issue.n) && driverAlive;
+  const lastN = issue.attempts[issue.attempts.length - 1]?.attempt;
   const attempts: AttemptView[] = issue.attempts.map((a) => ({
     attempt: a.attempt,
     startedAt: a.started?.started_at ?? null,
     finishedAt: a.finished?.finished_at ?? null,
     status: a.finished?.status ?? null,
-    uncertain: !!a.started && !a.finished,
+    uncertain: !!a.started && !a.finished && !(working && a.attempt === lastN),
     requestsSent: a.finished?.requests_sent ?? null,
     replayAuthorized: a.replay ? { by: a.replay.authorized_by, reason: a.replay.reason, at: a.replay.authorized_at ?? null } : null,
   }));
   const tirion = obj(fix?.["tirion_claims_untrusted"]);
-  const disposition = issue.report ? "done" : (s(mrIssue?.["disposition"]) as IssueView["disposition"] | null) ?? derivedDisposition(issue);
+  const disposition = issue.report ? "done" : (s(mrIssue?.["disposition"]) as IssueView["disposition"] | null) ?? derivedDisposition(issue, working);
   const times = [
     ...STAGES.map((st) => issue.stages[st]?.completed_at ?? null),
     ...attempts.flatMap((a) => [a.startedAt, a.finishedAt]),
@@ -460,9 +463,9 @@ function untrustedRecords(raw: RawRun, issue: RawIssue): string[] {
     .sort();
 }
 
-function derivedDisposition(issue: RawIssue): IssueView["disposition"] {
+function derivedDisposition(issue: RawIssue, working: boolean): IssueView["disposition"] {
   const last = issue.attempts[issue.attempts.length - 1];
-  if (last) {
+  if (last && !(working && !last.finished)) {
     if (last.replay && !issue.stages.repair) return "authorized_replay";
     if (!issue.stages.repair && (!last.finished || last.finished.status !== "completed")) return "blocked";
   }

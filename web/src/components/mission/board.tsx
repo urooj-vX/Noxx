@@ -168,10 +168,10 @@ function Lane({ run, issue, index, sel, onSelect }: { run: RunView; issue: Issue
       {(issue.attempts.length > 0 || restarts > 0) && (
         <div className="mt-4 flex flex-wrap items-center gap-2 text-[12px]">
           {issue.attempts.map((a) => (
-            <span key={a.attempt} className={`inline-flex max-w-full flex-wrap items-center gap-x-1.5 rounded-[5px] border px-2 py-0.5 [&>span]:whitespace-nowrap ${a.status === "completed" ? "border-line text-fg-2" : "border-halt/40 text-halt"}`}>
-              <StageGlyph status={a.status === "completed" ? "completed" : a.uncertain ? "interrupted" : a.status === "interrupted" ? "interrupted" : "failed"} size={11} />
+            <span key={a.attempt} className={`inline-flex max-w-full flex-wrap items-center gap-x-1.5 rounded-[5px] border px-2 py-0.5 [&>span]:whitespace-nowrap ${a.status === "completed" || (!a.status && !a.uncertain) ? "border-line text-fg-2" : "border-halt/40 text-halt"}`}>
+              <StageGlyph status={a.status === "completed" ? "completed" : a.uncertain ? "interrupted" : a.status === "interrupted" ? "interrupted" : a.status ? "failed" : "running"} size={11} />
               <span>Repair attempt {a.attempt}</span>
-              <span>{a.status ? a.status.replace(/_/g, " ") : "never finished"}</span>
+              <span>{a.status ? a.status.replace(/_/g, " ") : a.uncertain ? "never finished" : "in progress"}</span>
               {a.requestsSent != null && <span className="text-fg-3">· {a.requestsSent} request{a.requestsSent === 1 ? "" : "s"}</span>}
               {a.replayAuthorized && <span className="text-fg-3">· retry approved by {a.replayAuthorized.by}</span>}
             </span>
