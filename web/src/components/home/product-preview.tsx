@@ -30,8 +30,10 @@ export function ProductPreview({ data }: { data: PreviewData }) {
   const inView = useInView(frame, { amount: 0.35 });
   const [step, setStep] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [picked, setPicked] = useState(false);
   const last = data.stages.length - 1;
-  const shown = reduce ? last : step;
+  // With reduced motion nothing animates: show the final stage until the person picks one.
+  const shown = reduce && !picked ? last : step;
   const playing = !reduce && !paused && inView;
 
   useEffect(() => {
@@ -77,7 +79,7 @@ export function ProductPreview({ data }: { data: PreviewData }) {
                   <li key={s.name}>
                     <button
                       type="button"
-                      onClick={() => { setStep(k); setPaused(true); }}
+                      onClick={() => { setStep(k); setPaused(true); setPicked(true); }}
                       aria-current={active ? "step" : undefined}
                       className={`group relative flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left transition-colors ${active ? "bg-s2" : "hover:bg-s2/60"}`}
                     >
