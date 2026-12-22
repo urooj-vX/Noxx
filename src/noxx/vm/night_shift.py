@@ -45,10 +45,13 @@ from .run_store import RunStore, StoreCorrupt, canonical, seal
 ROOT = Path(__file__).resolve().parents[3]
 ENTRY = "noxx-vm-issue-pipeline"
 TERMINAL = ("succeeded", "failed", "cancelled", "interrupted")
-_GH_REPO = re.compile(r"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$")
-_HEX40 = re.compile(r"^[0-9a-f]{40}$")
+_GH_REPO = re.compile(r"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}\Z")
+_HEX40 = re.compile(r"^[0-9a-f]{40}\Z")
 WATCH_MIN_POLL = 60
 _REL = re.compile(r"^(?!/)(?!.*(?:^|/)\.\.(?:/|$))(?!.*(?:^|/)\.git(?:/|$))[A-Za-z0-9_./-]{1,200}$")
+
+
+_API_PATH = re.compile(r"(/[A-Za-z0-9_][A-Za-z0-9_.:-]{0,200}){1,6}(\?[A-Za-z0-9_=&.:-]{0,200})?")
 
 
 class PlanError(Exception):
@@ -135,7 +138,19 @@ def load_plan(path: Path) -> dict[str, Any]:
     if mode == "fixture" and plan.get("fixture") is not True:
         raise PlanError("the deterministic fixture model may only serve a plan marked \"fixture\": true "
                         "(never a real GitHub issue)")
+    for key, lo, hi in _PLAN_LIMITS:
+        if key in plan:
+            v = plan[key]
+            # bool is an int subclass; NaN and infinity fail the range check (an infinite deadline never ends)
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not (lo <= v <= hi):
+                raise PlanError(f"plan.{key} must be a number from {lo} to {hi}")
     return plan
+
+
+# Bounds on the plan's timing and retry fields: they feed deadlines and loop conditions.
+_PLAN_LIMITS = (("max_queue_seconds", 60, 86_400), ("stage_timeout_ms", 1_000, 21_600_000),
+                ("repair_timeout_ms", 1_000, 21_600_000), ("repair_seconds", 10, 21_600),
+                ("max_repair_attempts", 1, 10))
 
 
 def validate_issue_entry(it: dict[str, Any], base_dir: Path) -> dict[str, Any]:
@@ -417,6 +432,9 @@ class Omega:
         raise RuntimeError("omega serve did not become ready")
 
     def api(self, method: str, path: str, body: Any = None, headers: dict | None = None, timeout: int = 60):
+        # Run and thread ids come back from Omega and from state files: only plain path segments reach the URL.
+        if not _API_PATH.fullmatch(path) or ".." in path:
+            raise RuntimeError(f"refusing an unexpected Omega API path: {path[:80]!r}")
         h = {"Authorization": "Bearer " + self.token.read_text().strip(), "Content-Type": "application/json", **(headers or {})}
         req = urllib.request.Request(self.url + "/studio/v1" + path, method=method, headers=h,
                                      data=None if body is None else json.dumps(body).encode())
