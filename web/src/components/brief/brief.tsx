@@ -166,7 +166,7 @@ export function MorningBrief({ run }: { run: RunView }) {
     ["Checkpoints saved", String(sealed)],
     ["Records intact", `${run.integrity.verified} of ${run.integrity.checked}${run.integrity.redacted.length ? ` · ${run.integrity.redacted.length} redacted in export` : ""}${run.integrity.problems.length ? ` · ${run.integrity.problems.length} failed` : ""}`],
     ["Interruptions", String(run.driver.crashRecoveries + (run.status === "interrupted" ? 1 : 0))],
-    ["Driver restarts", restarts ? `${restarts} (${run.driver.crashRecoveries} crash, ${run.driver.operatorRestarts} operator)` : "0"],
+    ["Restarts", restarts ? `${restarts} (${run.driver.crashRecoveries} crash, ${run.driver.operatorRestarts} operator)` : "0"],
     ["Recovery events", String(recoveryEvents)],
     [simulated ? "Provider requests (simulated)" : "Provider requests", run.providerRequests == null ? "not recorded" : `${run.providerRequests}${run.budget ? ` of ${run.budget.max}` : ""}`],
     ["Inference cost (provider-reported)", run.reportedCostUsd == null ? "not reported" : `$${run.reportedCostUsd.toFixed(2)}`],

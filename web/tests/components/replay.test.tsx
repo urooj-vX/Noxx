@@ -32,7 +32,7 @@ describe("Execution Replay of recorded runs", () => {
       fireEvent.click(screen.getByRole("button", { name: "Next event" }));
     }
     expect(seen).toEqual(run.timeline.map((t) => t.title));
-    expect(seen[0]).toBe("Driver started");
+    expect(seen[0]).toBe("Night shift started");
     expect(position()).toBe(`${n} / ${n}`);
   });
 

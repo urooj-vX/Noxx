@@ -10,9 +10,9 @@ export function activityAt(driver: DriverState, inIdle: boolean, repairing: numb
     case "finished":
       return { label: "None · the run had finished", active: false };
     case "interrupted":
-      return { label: "None · the driver had stopped", active: false };
+      return { label: "None · Noxx had stopped", active: false };
     case "down (no events)":
-      return { label: "None · the driver was down", active: false };
+      return { label: "None · Noxx was not running", active: false };
     case "not started":
       return { label: "Not started", active: false };
     case "running":

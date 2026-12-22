@@ -31,7 +31,7 @@ describe("MorningBrief from recorded runs", () => {
     expect(within(section("What you need to do")).getByText("Nothing is waiting on you.")).toBeTruthy();
     // A fixture run's request count is labelled as simulated.
     expect(within(section("How execution behaved")).getByText("Provider requests (simulated)")).toBeTruthy();
-    expect(reliability("Driver restarts")).toBe("0");
+    expect(reliability("Restarts")).toBe("0");
   });
 
   it("real GitHub issue with no provider: no inference performed, repair not attempted, provider action listed", async () => {
@@ -58,7 +58,7 @@ describe("MorningBrief from recorded runs", () => {
     render(<MorningBrief run={run} />);
     expect(screen.getByText("One defect reproduced. No verified fix.")).toBeTruthy();
     expect(reliability("Interruptions")).toBe("1");
-    expect(reliability("Driver restarts")).toBe("2 (1 crash, 1 operator)");
+    expect(reliability("Restarts")).toBe("2 (1 crash, 1 operator)");
     expect(Number(reliability("Recovery events"))).toBeGreaterThan(0);
     const row = within(section("What was verified")).getByRole("table").querySelector("tbody tr") as HTMLElement;
     expect(within(row).getByText("Incomplete")).toBeTruthy();

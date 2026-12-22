@@ -156,7 +156,7 @@ function stageViews(raw: RawRun, issue: RawIssue, driverAlive: boolean, excluded
       }
     } else if (step === "failed") {
       status = "failed";
-      note = "Omega recorded this step as failed";
+      note = "This step was recorded as failed";
     } else if (active && !runningAssigned) {
       status = "running";
       note = "In progress";
@@ -478,30 +478,30 @@ function derivedDisposition(issue: RawIssue, working: boolean): IssueView["dispo
 // ───────────────────────────── timeline ─────────────────────────────
 
 const EVENT_COPY: Record<string, [EventCategory, string, TimelineItem["severity"]]> = {
-  driver_started: ["system", "Driver started", "info"],
-  driver_finished: ["system", "Driver finished", "success"],
-  driver_interrupted: ["recovery", "Driver interrupted", "danger"],
+  driver_started: ["system", "Night shift started", "info"],
+  driver_finished: ["system", "Night shift finished", "success"],
+  driver_interrupted: ["recovery", "Night shift interrupted", "danger"],
   acquire_repo: ["system", "Repository acquired", "info"],
-  issue_ingested: ["system", "Issue ingested", "info"],
-  queue_sealed: ["system", "Queue sealed", "info"],
-  omega_started: ["system", "Omega server started", "info"],
-  omega_stopped: ["system", "Omega server stopped", "info"],
-  omega_stale_server_found: ["recovery", "Stale Omega server found", "warning"],
-  omega_stale_server_stopped: ["recovery", "Stale Omega server stopped", "info"],
-  omega_run_started: ["agent", "Workflow dispatched to Omega", "info"],
-  omega_continue: ["recovery", "Omega run continued from checkpoint", "warning"],
-  omega_reattach: ["recovery", "Reattached to running Omega run", "warning"],
+  issue_ingested: ["system", "Issue loaded", "info"],
+  queue_sealed: ["system", "Issue list locked", "info"],
+  omega_started: ["system", "Workflow engine started", "info"],
+  omega_stopped: ["system", "Workflow engine stopped", "info"],
+  omega_stale_server_found: ["recovery", "Leftover workflow engine found", "warning"],
+  omega_stale_server_stopped: ["recovery", "Leftover workflow engine stopped", "info"],
+  omega_run_started: ["agent", "Work started on the issue", "info"],
+  omega_continue: ["recovery", "Resumed from a checkpoint", "warning"],
+  omega_reattach: ["recovery", "Reconnected to work in progress", "warning"],
   omega_rerun_after_authorization: ["recovery", "Rerun after replay authorization", "warning"],
   omega_rerun_failed: ["recovery", "Rerun failed", "danger"],
   omega_run_finished: ["agent", "Workflow finished", "info"],
-  omega_cancel_requested: ["system", "Cancel sent to Omega", "warning"],
+  omega_cancel_requested: ["system", "Cancel sent", "warning"],
   cancel_requested: ["system", "Cancel requested", "warning"],
   cancel_request_archived_at_start: ["system", "Stale cancel request archived", "info"],
   issue_admitted: ["agent", "Issue admitted", "info"],
   issue_queued: ["watch", "Issue queued", "info"],
   issue_not_eligible: ["watch", "Not eligible", "warning"],
   issue_skipped_already_done: ["system", "Already done; skipped", "info"],
-  issue_blocked_needs_operator: ["recovery", "Blocked: needs operator", "danger"],
+  issue_blocked_needs_operator: ["recovery", "Blocked: needs you", "danger"],
   issue_failed_before_outcome: ["agent", "Stopped before an outcome", "danger"],
   issue_replay_authorized_during_watch: ["recovery", "Replay authorized during watch", "info"],
   replay_authorized: ["recovery", "Replay authorized", "info"],
@@ -574,7 +574,7 @@ export function timeline(raw: RawRun): TimelineItem[] {
     const [category, title, sev] = EVENT_COPY[e.event] ?? (["system", e.event.replace(/_/g, " "), "info"] as const);
     let severity = sev;
     if (e.event === "omega_run_finished") severity = e["status"] === "succeeded" ? "success" : "danger";
-    if (e.event === "driver_started" && e["resumed"] === true) return { id: `e${i}`, t: e.t, ts: e.ts, kind: e.event, category: "recovery" as const, title: "Driver resumed", detail: eventDetail(e), issue: n(e["issue"]), stage: null, derived: false, source: `events.jsonl:${i + 1}`, severity: "warning" as const };
+    if (e.event === "driver_started" && e["resumed"] === true) return { id: `e${i}`, t: e.t, ts: e.ts, kind: e.event, category: "recovery" as const, title: "Night shift resumed", detail: eventDetail(e), issue: n(e["issue"]), stage: null, derived: false, source: `events.jsonl:${i + 1}`, severity: "warning" as const };
     return { id: `e${i}`, t: e.t, ts: e.ts, kind: e.event, category, title, detail: eventDetail(e), issue: n(e["issue"]), stage: null, derived: false, source: `events.jsonl:${i + 1}`, severity };
   });
   for (const issue of raw.issues) {
@@ -645,8 +645,8 @@ function attention(raw: RawRun, issues: IssueView[], notEligible: { id: number; 
     const harness = /reproducer harness/.test(ne.reason);
     out.push({ id: `ne-${ne.id}`, actionable: harness, title: harness ? `Missing reproducer for #${ne.id}` : `#${ne.id} not eligible`, detail: ne.reason, issue: ne.id, command: null, source: "morning-report.json › watch.not_eligible" });
   }
-  if (status === "interrupted") out.push({ id: "driver-int", actionable: true, title: "Driver interrupted", detail: "The driver stopped without finishing. Rerunning the same command resumes from the durable checkpoints.", issue: null, command: "noxx night-shift run --plan <plan> --state-dir <state>", source: "events.jsonl" });
-  if (status === "stale") out.push({ id: "driver-stale", actionable: true, title: "No recent driver activity", detail: `No event for over ${STALE_AFTER_S / 60} minutes and no driver_finished. The driver may have stopped.`, issue: null, command: null, source: "events.jsonl" });
+  if (status === "interrupted") out.push({ id: "driver-int", actionable: true, title: "Night shift interrupted", detail: "Noxx stopped without finishing. Running the same command again resumes from the saved checkpoints.", issue: null, command: "noxx night-shift run --plan <plan> --state-dir <state>", source: "events.jsonl" });
+  if (status === "stale") out.push({ id: "driver-stale", actionable: true, title: "No recent activity", detail: `Nothing has been recorded for over ${STALE_AFTER_S / 60} minutes, and the run has not finished. Noxx may have stopped.`, issue: null, command: null, source: "events.jsonl" });
   return out.sort((x, y) => Number(y.actionable) - Number(x.actionable));
 }
 
@@ -655,13 +655,13 @@ function attention(raw: RawRun, issues: IssueView[], notEligible: { id: number; 
 function runStatus(raw: RawRun): { status: RunStatus; alive: boolean; note: string } {
   const life = raw.events.filter((e) => ["driver_started", "driver_finished", "driver_interrupted"].includes(e.event));
   const last = life[life.length - 1];
-  if (!last) return { status: "empty", alive: false, note: "No driver activity recorded" };
+  if (!last) return { status: "empty", alive: false, note: "No activity recorded" };
   if (last.event === "driver_finished") return { status: "completed", alive: false, note: `Finished ${last.ts}` };
   if (last.event === "driver_interrupted") return { status: "interrupted", alive: false, note: `Interrupted ${last.ts}${s(last["signal"]) ? ` by ${s(last["signal"])}` : ""}` };
   const lastT = raw.events[raw.events.length - 1]!.t;
   if (raw.source === "demo") return { status: "unterminated", alive: false, note: "The recording ends without a driver_finished event" };
   if (raw.now - lastT > STALE_AFTER_S) return { status: "stale", alive: false, note: `Last event ${Math.round((raw.now - lastT) / 60)} min ago` };
-  return { status: "running", alive: true, note: "Driver running" };
+  return { status: "running", alive: true, note: "Running" };
 }
 
 export function deriveRun(raw: RawRun): RunView {

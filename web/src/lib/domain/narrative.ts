@@ -34,7 +34,7 @@ export function issueSentence(i: IssueView): string {
 export function inferenceSentence(run: RunView): string {
   switch (run.inference) {
     case "real":
-      return "Repairs were produced by a real model through the restricted provider broker.";
+      return "Repairs were produced by a real model, through Noxx's restricted model gateway.";
     case "fixture":
       return "Repairs were produced by a deterministic fixture; no model inference was performed.";
     case "none":

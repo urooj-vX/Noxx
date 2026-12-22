@@ -15,7 +15,7 @@ describe("EventStream", () => {
     expect(routine).toBeGreaterThan(0);
     expect(stream().getByText(`${routine} routine event${routine === 1 ? "" : "s"} hidden ·`, { exact: false })).toBeTruthy();
     expect(stream().queryByText("Repository acquired")).toBeNull();
-    expect(stream().getByText("Driver started")).toBeTruthy();
+    expect(stream().getByText("Night shift started")).toBeTruthy();
     fireEvent.click(stream().getByRole("button", { name: "show full log" }));
     expect(stream().getByText("Repository acquired")).toBeTruthy();
     expect(stream().getByRole("radio", { name: "Full log" }).getAttribute("aria-checked")).toBe("true");
