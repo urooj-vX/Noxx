@@ -1,6 +1,6 @@
 {
   "bundle": "inventory-crash-recovery",
-  "label": "Driver crashed once during repair and resumed from checkpoints; an operator then restarted it after a recorded replay authorization",
+  "label": "Driver killed with SIGKILL during repair (a deliberate crash test) and resumed from checkpoints; the test's scripted operator then authorized a replay and restarted it",
   "source_state_dir": "plug-driver-repair/state",
   "exported_at": "2026-12-21T16:48:42.087Z",
   "note": "Recorded Noxx run exported for demo mode. Files are byte-identical to the originals except where scrubbed is true.",
@@ -113,6 +113,12 @@
       "field": "label",
       "previous": "Driver killed twice during repair; resumed from checkpoints after a recorded replay authorization",
       "reason": "The events record one driver crash (a driver_started with no driver_finished) and one operator restart after replay_authorized, not two kills. Only this description changed; no exported file or hash was modified.",
+      "date": "2026-12-22"
+    },
+    {
+      "field": "label",
+      "previous": "Driver crashed once during repair and resumed from checkpoints; an operator then restarted it after a recorded replay authorization",
+      "reason": "The source test record (phase8_pull_the_plug.py: plug_pulled, kill=driver, at=repair) shows the driver was killed deliberately by the test harness, not by an unplanned crash, and the replay was authorized by the test's scripted operator (phase8-demo-operator). Only this description changed; no exported file or hash was modified.",
       "date": "2026-12-22"
     }
   ]
