@@ -231,7 +231,14 @@ export async function composePlan(cfg: Cfg, req: ShiftRequest): Promise<{ ok: tr
   const file = `${queueId}.json`;
   const path = join(cfg.plansDir, file);
   if (!path.startsWith(cfg.plansDir + sep) || !isAbsolute(path)) return { ok: false, status: 500, error: "bad plans directory" };
-  await writeFile(path, JSON.stringify(plan, null, 2) + "\n", { mode: 0o600, flag: "wx" });
+  try {
+    await writeFile(path, JSON.stringify(plan, null, 2) + "\n", { mode: 0o600, flag: "wx" });
+  } catch (e) {
+    // Queue ids have minute resolution and a saved plan is never overwritten.
+    if ((e as NodeJS.ErrnoException).code === "EEXIST")
+      return { ok: false, status: 409, error: `A plan named ${queueId} was already composed this minute. Start or review that plan, or compose again in a minute.` };
+    throw e;
+  }
   return { ok: true, plan: await checkPlan(cfg, file) };
 }
 
