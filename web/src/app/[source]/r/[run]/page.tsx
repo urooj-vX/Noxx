@@ -8,6 +8,7 @@ import { controlConfig, controlToken, isLoopbackHost, runControls } from "@/lib/
 import { MissionBoard } from "@/components/mission/board";
 import { LiveSync } from "@/components/shell/live-sync";
 import { RunNotices } from "@/components/shell/notices";
+import { ScreenGuide } from "@/components/shell/screen-guide";
 import { TopBar } from "@/components/shell/topbar";
 import { executiveConclusion, counts } from "@/lib/domain/narrative";
 import { attentionPlain, GLOSSARY, runLifecycle, runPlain } from "@/lib/domain/plain";
@@ -62,6 +63,7 @@ export default async function MissionControl({ params }: { params: Promise<{ sou
   return (
     <>
       <TopBar run={run} runs={runs} title="Mission Control" />
+      <ScreenGuide screen="mission" source={run.source} run={run.id} />
       <RunNotices run={run} />
       <LiveSync source={src} run={run.id} status={run.status} />
       <main className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:overflow-hidden">

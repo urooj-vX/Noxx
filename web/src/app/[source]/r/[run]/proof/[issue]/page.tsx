@@ -5,6 +5,7 @@ import { DiffViewer } from "@/components/proof/diff-viewer";
 import { QualityGate } from "@/components/proof/gate";
 import { ProofChain } from "@/components/proof/proof-chain";
 import { RunNotices } from "@/components/shell/notices";
+import { ScreenGuide } from "@/components/shell/screen-guide";
 import { TopBar } from "@/components/shell/topbar";
 import { Details, InferenceTag, OutcomeTag, Panel } from "@/components/ui/kit";
 import { StatusGlyph } from "@/components/ui/status";
@@ -26,6 +27,7 @@ export default async function ProofPage({ params }: { params: Promise<{ source: 
   return (
     <>
       <TopBar run={run} runs={runs} title={`Proof Engine · #${issue.id}`} />
+      <ScreenGuide screen="proof" source={run.source} run={run.id} />
       <RunNotices run={run} />
       <main className="flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[1680px] flex-col gap-3 p-4">

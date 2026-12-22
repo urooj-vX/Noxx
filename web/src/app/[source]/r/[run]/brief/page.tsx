@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { BriefViewer } from "@/components/brief/actions";
 import { briefExplanation, briefHeadline, MorningBrief } from "@/components/brief/brief";
 import { RunNotices } from "@/components/shell/notices";
+import { ScreenGuide } from "@/components/shell/screen-guide";
 import { TopBar } from "@/components/shell/topbar";
 import { executiveConclusion } from "@/lib/domain/narrative";
 import { href, issueHref } from "@/lib/nav";
@@ -19,6 +20,7 @@ export default async function BriefPage({ params }: { params: Promise<{ source: 
   return (
     <>
       <TopBar run={run} runs={runs} title="Morning Brief" />
+      <ScreenGuide screen="brief" source={run.source} run={run.id} />
       <RunNotices run={run} />
       <main className="print-root flex-1 overflow-y-auto bg-[#0e0e10] [[data-theme=light]_&]:bg-s3">
         <BriefViewer

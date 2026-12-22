@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { Replay } from "@/components/replay/replay";
 import { LiveSync } from "@/components/shell/live-sync";
 import { RunNotices } from "@/components/shell/notices";
+import { ScreenGuide } from "@/components/shell/screen-guide";
 import { TopBar } from "@/components/shell/topbar";
 import { Details } from "@/components/ui/kit";
 import { StatusGlyph } from "@/components/ui/status";
@@ -20,6 +21,7 @@ export default async function ReplayPage({ params }: { params: Promise<{ source:
   return (
     <>
       <TopBar run={run} runs={runs} title="Execution Replay" />
+      <ScreenGuide screen="replay" source={run.source} run={run.id} />
       <RunNotices run={run} />
       <LiveSync source={src} run={run.id} status={run.status} />
       <main className="flex-1 overflow-y-auto">

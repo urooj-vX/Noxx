@@ -163,3 +163,12 @@ describe("local workspace without a runtime", () => {
     expect(screen.queryByRole("button", { name: /Start|Approve/ })).toBeNull();
   });
 });
+describe("screen guide", () => {
+  it("each run screen says what it is, why it matters, and links the next step", async () => {
+    const { default: Page } = await import("@/app/[source]/r/[run]/queue/page");
+    render(await Page(params({ source: "demo", run: "inventory-watch-mode" })));
+    const guide = screen.getByRole("complementary", { name: "About this screen" });
+    expect(within(guide).getByText(/Every issue Noxx considered/)).toBeTruthy();
+    expect(within(guide).getByRole("link", { name: /See the proof for a repair/ }).getAttribute("href")).toBe("/demo/r/inventory-watch-mode/proof");
+  });
+});
