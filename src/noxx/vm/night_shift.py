@@ -135,6 +135,12 @@ def load_plan(path: Path) -> dict[str, Any]:
     if mode == "gemini" and plan["provider"].get("free_tier_no_billing_confirmed") is not True:
         raise PlanError("gemini mode needs provider.free_tier_no_billing_confirmed=true: the free tier is free only "
                         "while the key's project has no billing linked, which Noxx cannot check")
+    if "min_interval_seconds" in plan["provider"]:
+        mi = plan["provider"]["min_interval_seconds"]
+        # 12 s keeps a run under a 5 requests/minute free tier; 120 s is the slowest useful pacing.
+        if mode not in ("openrouter", "gemini") or isinstance(mi, bool) or not isinstance(mi, (int, float)) \
+                or not 12 <= mi <= 120:
+            raise PlanError("provider.min_interval_seconds must be between 12 and 120, for a real provider only")
     if mode == "fixture" and plan.get("fixture") is not True:
         raise PlanError("the deterministic fixture model may only serve a plan marked \"fixture\": true "
                         "(never a real GitHub issue)")

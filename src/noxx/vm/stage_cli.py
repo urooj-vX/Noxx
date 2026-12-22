@@ -137,9 +137,13 @@ REAL_PROVIDER_MODES = ("openrouter", "gemini")
 def _provider(spec: dict[str, Any], store: RunStore):
     from .provider_broker import Budget, ProviderService, gemini_free, openrouter_free
     p, b = spec["provider"], spec["budget"]
+    # Seconds between requests. Gemini's free tier allows 5 requests and 250K tokens a minute, and every turn
+    # re-sends the whole conversation, so Gemini defaults to 3 requests a minute.
+    default_interval = 20.0 if p["mode"] == "gemini" else Budget.min_interval
     budget = Budget(max_requests=int(b["max_requests"]), max_input_tokens=int(b.get("max_input_tokens", 400_000)),
                     max_output_tokens=int(b.get("max_output_tokens", 80_000)),
-                    max_seconds=float(spec.get("repair_seconds", 1200)))
+                    max_seconds=float(spec.get("repair_seconds", 1200)),
+                    min_interval=float(p.get("min_interval_seconds", default_interval)))
     if p["mode"] == "fixture":
         from .provider_fixture import FixtureUpstream
         svc = ProviderService(openrouter_free(p["model"], None), budget,

@@ -68,3 +68,55 @@ class OmegaApiPathTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProviderPacingTests(unittest.TestCase):
+    """Phase 12: real providers can be paced below a free tier's per-minute limits; Gemini is paced by default."""
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory(prefix="p12-")
+        self.addCleanup(d.cleanup)
+        self.tmp = Path(d.name)
+        (self.tmp / "harness").mkdir()
+
+    def gemini_plan(self, **provider):
+        p = {"v": 1, "queue_id": "pacing", "repo": {"github": "owner/name", "commit": "a" * 40},
+             "watch": {"label": "noxx", "poll_seconds": 300, "duration_seconds": 21600,
+                       "harness_dir": str(self.tmp / "harness")},
+             "provider": {"mode": "gemini", "model": "gemini-helium", "key_file": "~/k", "quota_file": "~/q",
+                          "free_tier_no_billing_confirmed": True, **provider},
+             "budget": {"max_requests": 18}, "max_queue_seconds": 23400}
+        f = self.tmp / "plan.json"
+        f.write_text(json.dumps(p))
+        return ns.load_plan(f)
+
+    def test_U_min_interval_is_bounded_and_only_for_real_providers(self):
+        self.assertEqual(self.gemini_plan(min_interval_seconds=30)["provider"]["min_interval_seconds"], 30)
+        self.assertNotIn("min_interval_seconds", self.gemini_plan()["provider"])
+        for bad in (0, 3.2, 11.9, 121, float("nan"), float("inf"), "20", True):
+            with self.assertRaises(ns.PlanError, msg=bad):
+                self.gemini_plan(min_interval_seconds=bad)
+        timing = PlanTimingBoundsTests("test_U_the_shipped_values_and_a_six_hour_run_are_accepted")
+        timing.setUp()
+        try:
+            with self.assertRaisesRegex(ns.PlanError, "real provider only"):
+                timing.load(provider={"mode": "fixture", "fixture": "issue7-fix", "model": "z-ai/glm-5.3:free",
+                                      "min_interval_seconds": 30})
+        finally:
+            timing.doCleanups()
+
+    def test_U_the_stage_paces_gemini_at_three_requests_a_minute_unless_the_plan_says_otherwise(self):
+        from unittest import mock
+        from noxx.vm import provider_broker as pb
+        from noxx.vm import stage_cli as sc
+        store = mock.Mock()
+        base = {"budget": {"max_requests": 18}, "repair_seconds": 1200}
+        gem = {"mode": "gemini", "model": "gemini-helium", "key_file": "/k", "quota_file": "/q",
+               "free_tier_no_billing_confirmed": True}
+        orr = {"mode": "openrouter", "model": "prime-intellect/intellect-4:free", "key_file": "/k", "quota_file": "/q"}
+        with mock.patch.object(pb.ProviderService, "real", return_value=mock.Mock()) as real:
+            sc._provider({**base, "provider": gem}, store)
+            sc._provider({**base, "provider": {**gem, "min_interval_seconds": 45}}, store)
+            sc._provider({**base, "provider": orr}, store)
+        self.assertEqual([c.args[1].min_interval for c in real.call_args_list], [20.0, 45.0, pb.Budget.min_interval])
+        self.assertEqual([c.args[1].max_requests for c in real.call_args_list], [18, 18, 18])
