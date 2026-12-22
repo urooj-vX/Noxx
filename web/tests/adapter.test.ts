@@ -163,7 +163,9 @@ describe("a repair attempt the driver is still running", () => {
     const running = (await loadRun("live", "attempt-running"))!;
     expect(running.issues[0]!.attempts[0]!.uncertain).toBe(false);
     expect(running.issues[0]!.disposition).not.toBe("blocked");
+    expect(running.attention.some((a) => a.action?.kind === "authorize-replay")).toBe(false);
     const gone = (await loadRun("live", "attempt-interrupted"))!;
     expect(gone.issues[0]!.attempts[0]!.uncertain).toBe(true);
+    expect(gone.attention.find((a) => a.action?.kind === "authorize-replay")?.action).toEqual({ kind: "authorize-replay", issue: 7, attempt: 1 });
   });
 });

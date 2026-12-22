@@ -1,0 +1,10 @@
+{
+  "reproducer": "tests/test_noxx_issue_161.py",
+  "expected_failure": "AssertionError: ValueError not raised",
+  "tests": ["python3", "-B", "-m", "unittest", "discover", "-s", "tests", "-t", "."],
+  "protected": ["tests/", "semantic_version-2.10.1.dev0.dist-info/"],
+  "harness_files": {
+    "tests/test_noxx_issue_161.py": "161/test_noxx_issue_161.py",
+    "semantic_version-2.10.1.dev0.dist-info/METADATA": "161/semantic_version-2.10.1.dev0.dist-info/METADATA"
+  }
+}

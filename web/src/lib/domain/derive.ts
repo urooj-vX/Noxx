@@ -623,6 +623,7 @@ function attention(raw: RawRun, issues: IssueView[], notEligible: { id: number; 
         detail: last.uncertain ? `Repair attempt ${last.attempt} started and never finished. Its provider requests are uncertain, so it is never retried automatically.` : `Repair attempt ${last.attempt} ended '${last.status}'. A replay needs an explicit, recorded authorization.`,
         issue: i.id,
         command: `noxx night-shift authorize-replay --state-dir <state> --issue ${i.id} --attempt ${last.attempt} --by <you> --reason "<why>"`,
+        action: { kind: "authorize-replay", issue: i.id, attempt: last.attempt },
         source: `issues/${i.id}/attempts/${last.attempt}.*.json`,
       });
     }

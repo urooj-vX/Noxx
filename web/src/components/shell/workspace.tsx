@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   SquareTerminal,
   Sun,
+  PlayCircle,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -102,8 +103,9 @@ export function Workspace({ source, runs, children }: { source: SourceId; runs: 
           ))}
           <li aria-hidden className="sb-label mb-1 mt-4 px-2.5 text-[11.5px] font-medium text-fg-3">Workspace</li>
           <li aria-hidden className="sb-tip my-2 border-t border-line" />
+          {source === "live" && <NavItem href="/live/launch" label="New shift" icon={PlayCircle} active={pathname === "/live/launch"} />}
           {DESTS.filter((d) => !d.runScoped).map((d) => (
-            <NavItem key={d.id} href={href(source, d.id, run)} label={d.label} icon={ICON[d.id]} active={!!pathRun && dest === d.id} shortcut={`G ${d.key.toUpperCase()}`} />
+            <NavItem key={d.id} href={href(source, d.id, run)} label={d.label} icon={ICON[d.id]} active={dest === d.id} shortcut={`G ${d.key.toUpperCase()}`} />
           ))}
         </ul>
         <div className="flex flex-col gap-0.5 border-t border-line pt-2">

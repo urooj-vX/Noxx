@@ -2,6 +2,9 @@ import { notFound } from "next/navigation";
 import { FileText, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { MissionRail } from "@/components/mission/rail";
+import { RunControls } from "@/components/control/actions";
+import { headers } from "next/headers";
+import { controlConfig, controlToken, isLoopbackHost, runControls } from "@/lib/server/control";
 import { MissionBoard } from "@/components/mission/board";
 import { LiveSync } from "@/components/shell/live-sync";
 import { RunNotices } from "@/components/shell/notices";
@@ -40,6 +43,13 @@ export default async function MissionControl({ params }: { params: Promise<{ sou
   // Runtime connectivity and run execution are different facts: a connected source can hold a run that finished hours ago.
   const conn = src === "demo" ? { text: "Recorded run · nothing is executing", kind: "none" as const } : { text: run.status === "running" ? "Live source · run in progress" : "Live source connected · this run is not executing", kind: run.status === "running" ? ("running" as const) : ("none" as const) };
   const issue0 = run.issues[0];
+  // Execution control: only for live runs, only on a loopback host, only when enabled. The server re-checks every action.
+  const cfg = controlConfig();
+  const ctl = src === "live" && isLoopbackHost((await headers()).get("host")) ? await runControls(cfg, run.id) : null;
+  const replayItem = run.attention.find((a) => a.action?.kind === "authorize-replay")?.action ?? null;
+  const controls = ctl?.enabled
+    ? { token: controlToken(), run: run.id, running: ctl.running, canResume: ctl.launchedHere && run.issues.some((i) => i.disposition !== "done" && i.disposition !== "not_eligible"), replay: replayItem }
+    : null;
   const primary = next
     ? null
     : run.status === "running"
@@ -73,6 +83,7 @@ export default async function MissionControl({ params }: { params: Promise<{ sou
                 <p className="max-w-[860px] text-[13px] leading-relaxed text-fg-3">{executiveConclusion(run)}</p>
               </Details>
             </div>
+            {controls && (controls.running || controls.canResume || controls.replay) && <RunControls {...controls} />}
             {primary && (
               <Link href={primary.to} className="inline-flex h-9 shrink-0 items-center gap-2 self-start rounded-md bg-accent px-3.5 text-[13.5px] font-medium text-accent-ink hover:brightness-110">
                 <primary.icon size={15} /> {primary.label}

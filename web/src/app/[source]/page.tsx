@@ -8,6 +8,7 @@ import type { RunView } from "@/lib/domain/model";
 import { runPlain } from "@/lib/domain/plain";
 import { day } from "@/lib/format";
 import { href } from "@/lib/nav";
+import { controlConfig } from "@/lib/server/control";
 import { listRuns, loadRun, parseSource, sourceState } from "@/lib/server/runs";
 
 /**
@@ -19,6 +20,8 @@ export default async function SourceHome({ params }: { params: Promise<{ source:
   if (!src) notFound();
   const runs = await listRuns(src);
   if (src === "live" && runs[0]) redirect(`/${src}/r/${encodeURIComponent(runs[0].id)}`);
+  // A first-time workspace with execution control goes straight to the guided New shift flow.
+  if (src === "live" && controlConfig().enabled) redirect("/live/launch");
   if (src === "demo" && runs.length) {
     const views = (await Promise.all(runs.map((r) => loadRun(src, r.id)))).filter((r): r is RunView => !!r);
     return (

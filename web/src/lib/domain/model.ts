@@ -157,6 +157,8 @@ export interface AttentionItem {
   issue: number | null;
   /** The exact CLI an operator would run; the UI never runs it. */
   command: string | null;
+  /** Structured form of an operator action, when one exists (used by execution control). */
+  action?: { kind: "authorize-replay"; issue: number; attempt: number };
   source: string;
 }
 
