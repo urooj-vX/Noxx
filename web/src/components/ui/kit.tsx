@@ -50,7 +50,7 @@ export function Field({ label, children, mono = false }: { label: ReactNode; chi
 }
 
 const INF: Record<InferenceClass, { text: string; title: string }> = {
-  real: { text: "Model-driven repair", title: "A real model produced the candidate through the restricted provider broker" },
+  real: { text: "Model-driven repair", title: "A real model produced the candidate, through Noxx's restricted model gateway" },
   fixture: { text: "Fixture repair · not AI-generated", title: "A deterministic test fixture produced the candidate. No AI model was involved." },
   none: { text: "No inference performed", title: "No AI provider was configured, so no repair was attempted" },
   unknown: { text: "Inference not recorded", title: "The records do not say how the candidate was produced" },
@@ -83,11 +83,11 @@ export function OutcomeTag({ value, size = "md", excluded = false }: { value: Pr
 }
 
 const RUN: Record<RunStatus, { kind: StatusKind; text: string; title: string }> = {
-  running: { kind: "running", text: "Running", title: "The driver is active and recording events" },
+  running: { kind: "running", text: "Running", title: "Noxx is running and recording events" },
   stale: { kind: "attention", text: "No recent activity", title: "No event for over 15 minutes and no recorded finish" },
   completed: { kind: "finished", text: "Run finished", title: "The run ended normally. This says nothing about whether any issue was fixed." },
-  interrupted: { kind: "interrupted", text: "Interrupted", title: "The driver stopped without recording a finish" },
-  unterminated: { kind: "interrupted", text: "Recording ends unfinished", title: "The recorded evidence ends before the driver finished" },
+  interrupted: { kind: "interrupted", text: "Interrupted", title: "Noxx stopped without recording a finish" },
+  unterminated: { kind: "interrupted", text: "Recording ends unfinished", title: "The recording ends before Noxx finished" },
   empty: { kind: "pending", text: "No activity", title: "Nothing has been recorded yet" },
 };
 /** Run lifecycle (is the driver running, finished, interrupted). Never an outcome. */
@@ -96,7 +96,16 @@ export function RunStatusTag({ value }: { value: RunStatus }) {
   return <StatusMark kind={v.kind} title={v.title}>{v.text}</StatusMark>;
 }
 
-export function SourceTag({ source }: { source: SourceId }) {
+/** Which data the page shows. "Live" is shown only when the workspace really reads a runs directory. */
+export function SourceTag({ source, connected = true }: { source: SourceId; connected?: boolean }) {
+  if (source === "live" && !connected) {
+    return (
+      <Pill tone="neutral" title="This workspace is not connected to a Noxx runtime">
+        <span aria-hidden className="size-1.5 rounded-full border border-fg-3" />
+        Workspace · not connected
+      </Pill>
+    );
+  }
   return source === "live" ? (
     <Pill tone="accent" title="Reading state directories under NOXX_RUNS_DIR">
       <span aria-hidden className="size-1.5 rounded-full bg-accent" />

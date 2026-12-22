@@ -41,7 +41,7 @@ const ICON: Record<Dest, typeof Activity> = {
   settings: Settings2,
 };
 
-export function Workspace({ source, runs, publicSite = false, children }: { source: SourceId; runs: PaletteRun[]; publicSite?: boolean; children: ReactNode }) {
+export function Workspace({ source, runs, publicSite = false, connected = true, children }: { source: SourceId; runs: PaletteRun[]; publicSite?: boolean; connected?: boolean; children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { run: pathRun, dest } = parsePath(pathname);
@@ -115,11 +115,17 @@ export function Workspace({ source, runs, publicSite = false, children }: { sour
             <Tip label="Search and commands" shortcut="⌘ K" />
           </button>
           <SidebarToggle />
-          <span className={`mt-1 flex h-7 items-center gap-2 px-[11px] font-mono text-[10px] font-semibold tracking-[0.14em] ${source === "live" ? "text-accent" : "text-fg-3"}`} title={source === "live" ? "Live runtime" : "Recorded evidence (demo mode)"}>
-            <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${source === "live" ? "bg-accent" : "border border-fg-3"}`} />
-            {source === "live" ? "LIVE" : "REC"}
-            <span className="sb-label font-sans text-[11.5px] font-normal tracking-normal text-fg-3">{source === "live" ? "Live runtime" : "Recorded evidence"}</span>
-          </span>
+          {(() => {
+            const live = source === "live" && connected;
+            const [tag, text, title] = live ? ["LIVE", "Live runtime", "Reading your Noxx runs"] : source === "live" ? ["OFF", "Not connected", "This workspace is not connected to a Noxx runtime"] : ["REC", "Recorded evidence", "Recorded evidence (demo mode)"];
+            return (
+              <span className={`mt-1 flex h-7 items-center gap-2 px-[11px] font-mono text-[10px] font-semibold tracking-[0.14em] ${live ? "text-accent" : "text-fg-3"}`} title={title}>
+                <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${live ? "bg-accent" : "border border-fg-3"}`} />
+                {tag}
+                <span className="sb-label font-sans text-[11.5px] font-normal tracking-normal text-fg-3">{text}</span>
+              </span>
+            );
+          })()}
         </div>
       </nav>
       <div className="flex min-w-0 flex-1 flex-col">{children}</div>

@@ -42,6 +42,13 @@ describe("Workspace shell over the recorded runs", () => {
     expect(nav().getByText("Runs")).toBeTruthy();
   });
 
+  it("live source with no runtime connected never claims to be live", () => {
+    pathname = "/live";
+    render(<Workspace source="live" runs={[]} connected={false}><main /></Workspace>);
+    expect(nav().queryByText("Live runtime")).toBeNull();
+    expect(nav().getByText("Not connected")).toBeTruthy();
+  });
+
   it("G then a destination key navigates; typing in a field does not", async () => {
     render(<Workspace source="demo" runs={await paletteIndex("demo")}><input aria-label="field" /></Workspace>);
     fireEvent.keyDown(window, { key: "g" });

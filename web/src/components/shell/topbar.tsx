@@ -46,10 +46,10 @@ export function TopBar({ run, runs, title }: { run: RunView; runs: RunListItem[]
   );
 }
 
-export function PlainTopBar({ title, source, children }: { title: string; source: "live" | "demo"; children?: React.ReactNode }) {
+export function PlainTopBar({ title, source, connected = true, children }: { title: string; source: "live" | "demo"; connected?: boolean; children?: React.ReactNode }) {
   return (
     <header className="app-chrome flex h-12 shrink-0 items-center gap-3 border-b border-line bg-canvas px-4">
-      <SourceTag source={source} />
+      <SourceTag source={source} connected={connected} />
       <ChevronRight size={14} className="text-fg-3" aria-hidden />
       <h1 className="text-[13px] font-medium">{title}</h1>
       <div className="ml-auto flex items-center gap-2">{children}</div>

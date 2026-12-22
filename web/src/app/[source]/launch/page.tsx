@@ -5,10 +5,12 @@ import { notFound } from "next/navigation";
 import { PlanCard } from "@/components/control/plan-card";
 import { ConnectRepo, ShiftForm } from "@/components/control/shift";
 import { PlainTopBar } from "@/components/shell/topbar";
-import { CopyButton } from "@/components/ui/copy";
+import { WorkspaceSetup } from "@/components/shell/setup";
 import { Details } from "@/components/ui/kit";
 import { StatusGlyph } from "@/components/ui/status";
 import { controlConfig, controlToken, isLoopbackHost, listPlans, readiness, scrubText, type Check, type PlanResult } from "@/lib/server/control";
+import { featuredDemoHref } from "@/lib/server/featured";
+import { isConnected, workspaceMode } from "@/lib/server/mode";
 import { parseSource } from "@/lib/server/runs";
 import { connectedRepos, GH_REPO, ghReady, listIssues, providerKeys } from "@/lib/server/shift";
 
@@ -45,20 +47,12 @@ export default async function Launch({ params, searchParams }: { params: Promise
   const loopback = isLoopbackHost((await headers()).get("host"));
 
   if (!cfg.enabled || !loopback) {
+    const mode = await workspaceMode();
     return (
       <>
-        <PlainTopBar title="New shift" source="live" />
+        <PlainTopBar title="New shift" source="live" connected={isConnected(mode)} />
         <main className="flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-[760px] px-5 py-8">
-            <h1 className="text-[24px] font-semibold tracking-[-0.015em]">Start a night shift</h1>
-            <p className="mt-2 text-[14px] text-fg-2">{!loopback ? "Execution control is available only when the workspace is opened on this machine (127.0.0.1 or localhost)." : !cfg.enabled ? cfg.reason : ""}</p>
-            <p className="mt-4 text-[14px] text-fg-2">From the Noxx checkout, start the local workspace:</p>
-            <div className="mt-2 flex items-center gap-2 rounded-md border border-line bg-s1 py-2 pl-3 pr-2">
-              <code className="min-w-0 flex-1 truncate font-mono text-[12.5px] text-fg-2">scripts/noxx-start</code>
-              <CopyButton value="scripts/noxx-start" label="Copy command" />
-            </div>
-            <p className="mt-4 text-[13px] text-fg-3">First time? Run <code className="font-mono">scripts/noxx-setup</code> before it. See docs/GETTING_STARTED.md.</p>
-          </div>
+          <WorkspaceSetup mode={mode} where="launch" loopback={loopback} demoHref={await featuredDemoHref()} />
         </main>
       </>
     );

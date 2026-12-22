@@ -113,22 +113,53 @@ describe("recorded-run pages", () => {
 });
 
 describe("home page", () => {
-  it("replays the recorded gate-ok run, labelled as a recording and as a fixture repair", async () => {
+  it("replays the gate-ok run as a recording, and gives a first-time visitor the no-setup path first", async () => {
     const { default: Home } = await import("@/app/page");
     render(await Home());
     expect(screen.getByText("Recorded run · replay")).toBeTruthy();
     expect(screen.getByText("fixture repair · not AI-generated")).toBeTruthy();
-    expect(screen.getAllByRole("link", { name: "Explore a run" })[0]!.getAttribute("href")).toBe("/demo/r/inventory-fixed-gate-ok");
-    // Locally, with no live runs, the workspace link leads to the live source rather than to a run.
-    expect(screen.getAllByRole("link", { name: "Open workspace" })[0]!.getAttribute("href")).toBe("/live");
+    // What Noxx does, and the four promises, before any product detail.
+    expect(screen.getByText(/Noxx works through your GitHub issues while you're away/)).toBeTruthy();
+    for (const t of ["Works while you're away", "Isolated", "Independently verified", "You publish"]) expect(screen.getByRole("heading", { name: t })).toBeTruthy();
+    // Two clearly different paths: watch a recording (no setup), or set up your own workspace.
+    expect(screen.getAllByRole("link", { name: /Watch a recorded run/ })[0]!.getAttribute("href")).toBe("/demo/r/inventory-fixed-gate-ok");
+    expect(screen.getAllByRole("link", { name: /Set up on your Mac/ })[0]!.getAttribute("href")).toBe("/live");
+    expect(screen.queryByRole("link", { name: /Open workspace/ })).toBeNull();
+    expect(screen.getByText("Runs on your Mac. Never pushes to GitHub.")).toBeTruthy();
   });
 
-  it("on the public deployment, the call to action leads to the local setup guide", async () => {
+  it("on the public deployment, the paths are the recording and the setup guide, never the workspace", async () => {
     vi.stubEnv("NOXX_PUBLIC", "1");
     const { default: Home } = await import("@/app/page");
     const { GETTING_STARTED_URL } = await import("@/lib/public");
-    render(await Home());
-    expect(screen.getAllByRole("link", { name: "Run it locally" })[0]!.getAttribute("href")).toBe(GETTING_STARTED_URL);
-    expect(screen.queryByRole("link", { name: "Open workspace" })).toBeNull();
+    const { container } = render(await Home());
+    const guide = screen.getAllByRole("link", { name: /Run it on your Mac/ })[0]!;
+    expect(guide.getAttribute("href")).toBe(GETTING_STARTED_URL);
+    expect(guide.getAttribute("target")).toBe("_blank");
+    expect(screen.getAllByRole("link", { name: /Watch a recorded run/ }).length).toBeGreaterThan(0);
+    expect([...container.querySelectorAll("a")].some((l) => l.getAttribute("href")?.startsWith("/live"))).toBe(false);
+    expect(screen.getByText(/Public, read-only site/)).toBeTruthy();
+  });
+});
+
+describe("local workspace without a runtime", () => {
+  it("/live explains, in plain words, why there is nothing to show, and what to do next", async () => {
+    const { default: Page } = await import("@/app/[source]/page");
+    const { container } = render(await Page(params({ source: "live" })));
+    expect(screen.getByRole("heading", { name: "Set up Noxx on your Mac" })).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toMatch(/isn't installed in this folder yet|isn't connected to it/);
+    expect(screen.getByText("Workspace · not connected")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Watch a recorded run/ }).getAttribute("href")).toBe("/demo/r/inventory-fixed-gate-ok");
+    // The supported commands, not a placeholder path, and no stale claim that the workspace can't start runs.
+    expect(container.textContent).toContain("scripts/noxx-start");
+    expect(container.textContent).not.toContain("/path/to");
+    expect(container.textContent).not.toMatch(/cannot start, cancel or authorize/);
+  });
+
+  it("/live/launch with execution control off shows the same setup, not a bare environment variable", async () => {
+    const { default: Page } = await import("@/app/[source]/launch/page");
+    render(await Page({ params: Promise.resolve({ source: "live" }), searchParams: Promise.resolve({}) }));
+    expect(screen.getByRole("heading", { name: "Set up Noxx on your Mac" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Start|Approve/ })).toBeNull();
   });
 });

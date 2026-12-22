@@ -2,14 +2,17 @@ import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { PlainTopBar } from "@/components/shell/topbar";
-import { RuntimeSetup } from "@/components/shell/setup";
+import { WorkspaceSetup } from "@/components/shell/setup";
+import { EmptyState } from "@/components/ui/kit";
 import { StatusGlyph } from "@/components/ui/status";
 import type { RunView } from "@/lib/domain/model";
 import { runPlain } from "@/lib/domain/plain";
 import { day } from "@/lib/format";
 import { href } from "@/lib/nav";
 import { controlConfig } from "@/lib/server/control";
-import { listRuns, loadRun, parseSource, sourceState } from "@/lib/server/runs";
+import { featuredDemoHref } from "@/lib/server/featured";
+import { isConnected, workspaceMode } from "@/lib/server/mode";
+import { listRuns, loadRun, parseSource } from "@/lib/server/runs";
 
 /**
  * /live opens the newest run directly: that is the workspace. /demo lists the recorded runs, so a
@@ -56,12 +59,23 @@ export default async function SourceHome({ params }: { params: Promise<{ source:
       </>
     );
   }
-  const state = await sourceState(src);
+  if (src === "demo") {
+    return (
+      <>
+        <PlainTopBar title="Recorded runs" source={src} />
+        <main className="flex-1 overflow-y-auto">
+          <EmptyState title="No recorded runs are bundled with this build">The recorded runs live in web/evidence. Export one with npm run evidence:export.</EmptyState>
+        </main>
+      </>
+    );
+  }
+  // The local workspace with nothing to show: say why in plain words, and what to do next.
+  const mode = await workspaceMode();
   return (
     <>
-      <PlainTopBar title="Mission Control" source={src} />
+      <PlainTopBar title="Set up" source={src} connected={isConnected(mode)} />
       <main className="flex-1 overflow-y-auto">
-        <RuntimeSetup state={state} />
+        <WorkspaceSetup mode={mode} where="workspace" demoHref={await featuredDemoHref()} />
       </main>
     </>
   );
