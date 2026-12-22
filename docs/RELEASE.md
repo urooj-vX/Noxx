@@ -23,10 +23,13 @@ claims hackathon compliance: the official rules have not been confirmed by the o
 - [ ] The maintainer approves the merge of PR #1.
 
 **Real execution**
-- [ ] One real-model repair is attempted and recorded. As of 2026-12-22, every one of 23 OpenRouter requests
-  returned HTTP 429, so no model has produced a repair. Gemini free tier is prepared but not yet authorized or sent.
-- [ ] The six-hour watch run is completed on the canonical runtime (`docs/SIX_HOUR_RUN.md`). The plan,
-  repository fork, labelled mirror issue and reproducer harness are ready.
+- [x] One real-model repair is made and verified. On 2026-12-22, in the six-hour run, `gemini-helium` (Gemini free
+  tier, $0) repaired the fork's mirror of upstream #161 in 12 requests (9 HTTP 200 and 2 HTTP 503 recorded). It
+  changed exactly the three `\d` patterns the issue names to `[0-9]`. The unchanged reproducer and the existing
+  tests passed in a fresh VM, and the local SonarQube gate was OK for candidate `4542d0b`. Before that, all 23
+  OpenRouter requests returned HTTP 429.
+- [ ] The six-hour watch run is completed on the canonical runtime (`docs/SIX_HOUR_RUN.md`). It is **in
+  progress**: it started at 2026-12-22T04:06:35Z, and its watch deadline is 10:06:35Z.
 
 **Installation**
 - [x] A fresh clone of the pushed branch passes `scripts/noxx-setup --vm`: launcher and guest images match their
@@ -46,9 +49,9 @@ claims hackathon compliance: the official rules have not been confirmed by the o
 
 ## Known limitations
 
-- **No model has produced a repair yet.** Every repair shown in the recorded demos comes from a deterministic
-  fixture, and the demos label it that way. The real GitHub run (`semver-161-real-issue`) reproduced the bug in a VM
-  but attempted no repair, because no provider was configured.
+- **One real-model repair so far.** Gemini Helium has made a single verified repair. The repairs in the bundled
+  recorded demos come from a deterministic fixture, and the demos label them that way. The bundled real-GitHub run
+  (`semver-161-real-issue`) reproduced the bug in a VM but attempted no repair, because no provider was configured.
 - **Free-tier models are scarce.** OpenRouter's free tier answered every request with HTTP 429. Gemini Helium's free
   tier allows 20 requests a day and 5 a minute, which is enough for about one repair a day.
 - **Apple silicon only.** The VM backend uses Virtualization.framework and aarch64 guests. Only macOS 15 has been
@@ -93,8 +96,9 @@ To summarize any bundle from its own records: `python3 -I -B scripts/noxx_run_ti
    the record shows the gap, the resume from checkpoints and the operator's recorded replay authorization. Open
    the proof page: the reproducer is unchanged, the existing tests pass, and the quality gate is bound to the exact
    candidate. Say clearly that this repair came from a deterministic fixture, not a model.
-6. **Where it stands (20 s).** Real-model repair is wired up and pacing-limited for free tiers, but it has not yet
-   produced a fix, because the free models were rate-limited. Show the public read-only site and the GitHub link.
+6. **A real model's repair (30 s).** Open the six-hour run's Morning Brief. Gemini Helium (free tier) fixed the
+   mirror of #161 by changing exactly the three patterns the issue names. The unchanged reproducer, the existing
+   tests and the SonarQube gate all passed in fresh VMs. Then show the public read-only site and the GitHub link.
 
 Before recording, update step 6 with the latest real-inference result, if any. Never show a fixture repair as a
 model's work.

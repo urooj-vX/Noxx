@@ -6,8 +6,9 @@ It started as a Night Shift hackathon project.
 > **Status: development prototype, not production-ready.** Untrusted repository code is meant to run only
 > inside disposable Linux VMs. The VM backend exists and is tested on a developer Mac. Since Phase 6 the
 > signature-verified Linux Tirion runs inside the VM and reaches a model only through a restricted host
-> broker; real-provider repair is implemented but has not yet been executed (it needs a free API key). The
-> dedicated service account is not installed and no independent security review has been done. See [Status](#status) and
+> broker. One real-model repair has been made and verified (Gemini free tier, 2026-12-22; see
+> [docs/RELEASE.md](docs/RELEASE.md)). The dedicated service account is not installed and no independent
+> security review has been done. See [Status](#status) and
 > [docs/security/PHASE_5_EXTERNAL_REVIEW_GUIDE.md](docs/security/PHASE_5_EXTERNAL_REVIEW_GUIDE.md).
 
 For each open issue in a target repository, Noxx runs a durable four-role workflow and records exactly one outcome:
@@ -32,17 +33,17 @@ candidate change is listed in the Morning Brief for a human to review.
 | Host hardening: Seatbelt sandbox with single-process containment; credential isolation (owner-only token files); path policy and bounded artifact import; test-oracle integrity; immutable verification manifest bound to commit and push; PR provenance and lock-protected publication; bounded parsers for tool output | **Implemented and tested**, including adversarial regression suites |
 | Tirion on the host | **Refused by design** (`TIRION_UNAVAILABLE_ON_HOST`). `[tirion] host_execution` defaults to `"refuse"`; `"test-double"` exists only for in-process tests and cannot be loaded from `noxx.toml` |
 | Disposable VM backend (`src/noxx/vm/`, `vm/`): Virtualization.framework launcher, pinned Alpine guest, peer-checked result broker, ledger recovery, strict VM admission control | **Implemented and tested on real VMs** (Apple silicon, developer account). Boundary, broker, lifecycle and supply-chain attacks are scripted under `scripts/` |
-| Real Tirion in the VM (Phase 6): signature-verified Tirion v0.5.0.983 in the pinned guest-v5 image; guest loopback relay; restricted host provider broker (one HTTPS host, one Chat Completions path, strict body allowlist, pinned `:free` model, request/token/daily budgets, owner-only key file); `TirionPipeline` (repair in guest-v5, verification in guest-v4) | **Implemented and tested with a fake provider**, including real Tirion tool use inside the VM. **Real model inference not yet run**. The SonarQube gate is recorded as INCOMPLETE for VM candidates, so a locally verified fix is reported as "reproduced only" |
+| Real Tirion in the VM (Phase 6): signature-verified Tirion v0.5.0.983 in the pinned guest-v5 image; guest loopback relay; restricted host provider broker (one HTTPS host, one Chat Completions path, strict body allowlist, pinned `:free` model, request/token/daily budgets, owner-only key file); `TirionPipeline` (repair in guest-v5, verification in guest-v4) | **Implemented; one real-model repair verified.** On 2026-12-22 `gemini-helium` (Gemini free tier, $0) repaired a mirror of `rbarrois/python-semanticversion#161` in 12 requests. The unchanged reproducer and the existing tests passed in a fresh VM, and the local SonarQube gate was OK for the exact candidate. OpenRouter's free models answered every request with HTTP 429. Otherwise tested with a fake provider |
 | Mock LLM broker, guest repair adapter, mock end-to-end pipeline | **Mock-only.** A deterministic model, no external service, no credentials. It demonstrates the protocol and the rule that verification stays authoritative; it is **not** autonomous repair |
 | `noxx-vmd` service daemon and the `_noxxvm` launchd deployment (`deploy/macos/`) | **Implemented; deployment prepared but not installed.** Tested only in same-user development mode, which is not equivalent to the intended deployment |
-| `noxx night-shift`: Omega-orchestrated queue and label-watch runs on GitHub issues, every stage in a disposable VM; cancel, replay authorization, crash resume, Morning Brief | **Implemented.** Queue runs executed on real VMs with no model and with the deterministic fixture provider; no real-model repair yet. The legacy host pipeline commands are disabled |
+| `noxx night-shift`: Omega-orchestrated queue and label-watch runs on GitHub issues, every stage in a disposable VM; cancel, replay authorization, crash resume, Morning Brief | **Implemented.** Runs executed on real VMs with no model, with the deterministic fixture provider, and with Gemini (one verified repair). A six-hour watch run is in progress. The legacy host pipeline commands are disabled |
 | Local workspace (`web/`): connect a public repository, list its issues with eligibility, compose and approve a plan, start, cancel, authorize a replay, resume, Mission Control and Morning Brief | **Implemented; tested end to end in a browser against real runs** (see [docs/CONTROL.md](docs/CONTROL.md)). Local only; not independently reviewed |
 | Recorded demo (`/demo`) | **Read-only** replays of exported runs, with their hashes |
 
 **Outstanding production security requirements:**
 1. Install and verify the `_noxxvm` service account and LaunchDaemon on a disposable machine.
 2. Get an independent security review (use the external review guide).
-3. Run and evidence a real-provider repair (Phase 6 code is ready; needs a free OpenRouter key), and add a SonarQube gate for VM candidates.
+3. Repeat real-provider repairs beyond the first one. Free tiers allow about one repair a day.
 4. Route `night-shift`'s VMs through the `noxx-vmd` service instead of same-user development mode.
 5. Make the launcher build reproducible, or decide on a binary pinning policy.
 
@@ -261,6 +262,6 @@ default, and a host-wide quota allows 45 of OpenRouter's 50 free requests per da
   (Anthropic). A human directed and reviewed the work, approved every publication step, and owns the decisions.
   Some older commits carry a `Co-Authored-By: Claude` trailer; newer commits disclose this here instead.
 - **Inside Noxx at run time:** repairs are attempted by the **Tirion** coding agent, running in a disposable VM.
-  It uses a free-tier model through a restricted provider broker (OpenRouter `:free` models; Google Gemini free tier
-  is prepared but not yet used). Every run records the model and whether real inference took place
+  It uses a free-tier model through a restricted provider broker: Google Gemini's free tier (`gemini-helium`),
+  or OpenRouter `:free` models. Every run records the model and whether real inference took place
   (`real_inference` in the morning report). Tests and demos use a deterministic provider fixture and say so.
