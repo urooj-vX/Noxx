@@ -1,0 +1,87 @@
+{
+  "bundle": "inventory-fixed-gate-ok",
+  "label": "Queue run: issue reproduced, repaired, verified in a fresh VM, SonarQube Quality Gate OK",
+  "source_state_dir": "sonar-e2e4/state",
+  "exported_at": "2026-12-21T16:48:41.938Z",
+  "note": "Recorded Noxx run exported for demo mode. Files are byte-identical to the originals except where scrubbed is true.",
+  "files": [
+    {
+      "path": "events.jsonl",
+      "original_sha256": "66e8d155090ed8badd720341d76647c821a6120a88e36f48e6a9da8ba286c0e0",
+      "exported_sha256": "efeb0ee02935754aca7490f12da450f3a86f3f0733914f3e871f49edfe283cdb",
+      "scrubbed": true
+    },
+    {
+      "path": "morning-report.json",
+      "original_sha256": "5021f391cf942af74f750ef82bea5590df101bebddc95726e95303f2eae2813e",
+      "exported_sha256": "5021f391cf942af74f750ef82bea5590df101bebddc95726e95303f2eae2813e",
+      "scrubbed": false
+    },
+    {
+      "path": "morning-report.md",
+      "original_sha256": "3d84cd952cea21cc0365eaae7756f6573ac4773a4505ef99c9ff6574a43688b5",
+      "exported_sha256": "4388aa8e84b337ccc4b0adb9636352ca6da0388b72d2a8b36c5467617615651d",
+      "scrubbed": true
+    },
+    {
+      "path": "queue.json",
+      "original_sha256": "99a037d063f97fb670b0479ca5289aad8b36764280ca660afaac8dc88a10764c",
+      "exported_sha256": "99a037d063f97fb670b0479ca5289aad8b36764280ca660afaac8dc88a10764c",
+      "scrubbed": false
+    },
+    {
+      "path": "dispatch/7.1.json",
+      "original_sha256": "cd65843d8b2b17424cea69db1e12ad81880775bb00f41d8de69d7d9cc91fa722",
+      "exported_sha256": "cd65843d8b2b17424cea69db1e12ad81880775bb00f41d8de69d7d9cc91fa722",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/7/report.json",
+      "original_sha256": "9a21ee4488872b2a6386ce9369036100589f324729281274fd0a2db2a398f5bf",
+      "exported_sha256": "9a21ee4488872b2a6386ce9369036100589f324729281274fd0a2db2a398f5bf",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/7/budget.json",
+      "original_sha256": "afd5843d6a94375f38b0490d7b81996f9e0064c3cfa9d3f09569632b9695a1ea",
+      "exported_sha256": "afd5843d6a94375f38b0490d7b81996f9e0064c3cfa9d3f09569632b9695a1ea",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/7/stages/repair.json",
+      "original_sha256": "0101450443c777c1dc271701c58fc694b451bd8f55cda9fe8b15048e68a4f67d",
+      "exported_sha256": "0101450443c777c1dc271701c58fc694b451bd8f55cda9fe8b15048e68a4f67d",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/7/stages/reproduce.json",
+      "original_sha256": "a33c898f55ed02191b1dd34eb0c10bf4e06b8a888f7aadb33f404f3457d730f4",
+      "exported_sha256": "a33c898f55ed02191b1dd34eb0c10bf4e06b8a888f7aadb33f404f3457d730f4",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/7/stages/triage.json",
+      "original_sha256": "2e538a44987b30a9004211ae90551c175c1630704b719dfbaea45a149ffd4766",
+      "exported_sha256": "2e538a44987b30a9004211ae90551c175c1630704b719dfbaea45a149ffd4766",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/7/stages/verify.json",
+      "original_sha256": "f9d107d88b884b207dd0501afea5dc6752ae6088b7e168daec5d95f4fd8fff9b",
+      "exported_sha256": "f9d107d88b884b207dd0501afea5dc6752ae6088b7e168daec5d95f4fd8fff9b",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/7/attempts/1.finished.json",
+      "original_sha256": "8eb24e2d7e044feb226c82056b44717509f9b196956d0dbec0d74d9b5a79fccf",
+      "exported_sha256": "8eb24e2d7e044feb226c82056b44717509f9b196956d0dbec0d74d9b5a79fccf",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/7/attempts/1.started.json",
+      "original_sha256": "b342e484aa458a97f14952d458de9521377124eb822869552933a880c1cdf035",
+      "exported_sha256": "b342e484aa458a97f14952d458de9521377124eb822869552933a880c1cdf035",
+      "scrubbed": false
+    }
+  ]
+}

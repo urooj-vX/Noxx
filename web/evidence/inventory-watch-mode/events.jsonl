@@ -1,0 +1,68 @@
+{"event": "driver_started", "mode": "watch", "pid": 90137, "plan_sha256": "90489d90eb7812a992fc8113b006ab8fc7775f0ab788f52becf478df83e77b55", "provider_mode": "fixture", "real_inference": false, "resumed": false, "t": 1797860029.044, "ts": "2026-12-21T13:33:49Z", "vm_state": {"ledger": [], "runs": []}}
+{"event": "omega_started", "pid": 90138, "serve_log": "serve-1.log", "t": 1797860031.629, "ts": "2026-12-21T13:33:51Z", "url": "http://127.0.0.1:52424"}
+{"deadline": "2026-12-21T13:37:49Z", "event": "watch_started", "fixture": true, "label": "noxx", "max_issues": 5, "poll_seconds": 5, "remaining_seconds": 237.4, "repo": "TEST FIXTURE feed", "resumed_watch": true, "t": 1797860031.646, "ts": "2026-12-21T13:33:51Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:33:56Z", "queued_total": 0, "ratelimit_remaining": null, "t": 1797860031.647, "ts": "2026-12-21T13:33:51Z"}
+{"event": "idle_started", "next_poll": "2026-12-21T13:33:56Z", "reason": "no eligible queued issue; waiting for the next poll", "t": 1797860031.647, "ts": "2026-12-21T13:33:51Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:34:01Z", "queued_total": 0, "ratelimit_remaining": null, "t": 1797860036.657, "ts": "2026-12-21T13:33:56Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:34:06Z", "queued_total": 0, "ratelimit_remaining": null, "t": 1797860041.668, "ts": "2026-12-21T13:34:01Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:34:11Z", "queued_total": 0, "ratelimit_remaining": null, "t": 1797860046.674, "ts": "2026-12-21T13:34:06Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:34:16Z", "queued_total": 0, "ratelimit_remaining": null, "t": 1797860051.681, "ts": "2026-12-21T13:34:11Z"}
+{"event": "issue_not_eligible", "issue": 90, "reason": "pull request, not an issue", "t": 1797860056.684, "ts": "2026-12-21T13:34:16Z"}
+{"event": "issue_not_eligible", "issue": 91, "reason": "needs a reproducer harness (none supplied at harness_dir)", "t": 1797860056.687, "ts": "2026-12-21T13:34:16Z"}
+{"body_sha256": "b6ceb1d839954b42c52a9444892e83efec5e71098dbbb7cca794eb6ebde74d23", "event": "issue_queued", "issue": 7, "record_sha256": "579b128b8ff4bcc4788510a0a016baae561fd2b6177dc38e2d3b5eccb526bb40", "t": 1797860056.689, "ts": "2026-12-21T13:34:16Z", "url": "fixture:issue/7"}
+{"event": "watch_poll", "http": 200, "new": [7], "next_poll": "2026-12-21T13:34:21Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860056.69, "ts": "2026-12-21T13:34:16Z"}
+{"event": "idle_ended", "seconds": 25.0, "t": 1797860056.691, "ts": "2026-12-21T13:34:16Z"}
+{"baseline": "315f71341fa0886147f64ed8c7ad6b157db36407", "event": "issue_admitted", "issue": 7, "max_requests": 10, "queue_max_requests": 15, "t": 1797860056.831, "ts": "2026-12-21T13:34:16Z"}
+{"event": "omega_run_started", "idempotency_key": "ns-watch-fixture-issue-7-d1", "issue": 7, "omega_run_id": "workflow_run_06ab1209-ec8a-4f28-8927-d6e574288d44", "t": 1797860056.862, "thread": "ns-watch-fixture-issue-7", "ts": "2026-12-21T13:34:16Z"}
+{"event": "driver_started", "mode": "watch", "pid": 90217, "plan_sha256": "90489d90eb7812a992fc8113b006ab8fc7775f0ab788f52becf478df83e77b55", "provider_mode": "fixture", "real_inference": false, "resumed": true, "t": 1797860071.233, "ts": "2026-12-21T13:34:31Z", "vm_state": {"ledger": ["20261221T190419-afecc207.json"], "runs": ["20261221T190419-afecc207"]}}
+{"event": "omega_stale_server_found", "lstart": "Mon Dec 21 19:03:49 2026", "pid": 90138, "t": 1797860071.237, "ts": "2026-12-21T13:34:31Z"}
+{"event": "omega_stale_server_stopped", "pid": 90138, "t": 1797860072.282, "ts": "2026-12-21T13:34:32Z"}
+{"event": "omega_started", "pid": 90223, "serve_log": "serve-2.log", "t": 1797860074.338, "ts": "2026-12-21T13:34:34Z", "url": "http://127.0.0.1:52446"}
+{"deadline": "2026-12-21T13:37:49Z", "event": "watch_started", "fixture": true, "label": "noxx", "max_issues": 5, "poll_seconds": 5, "remaining_seconds": 194.7, "repo": "TEST FIXTURE feed", "resumed_watch": true, "t": 1797860074.351, "ts": "2026-12-21T13:34:34Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:34:39Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860074.352, "ts": "2026-12-21T13:34:34Z"}
+{"event": "omega_continue", "http": 202, "issue": 7, "omega_run_id": "workflow_run_06ab1209-ec8a-4f28-8927-d6e574288d44", "t": 1797860074.381, "ts": "2026-12-21T13:34:34Z"}
+{"event": "omega_run_finished", "issue": 7, "omega_run_id": "workflow_run_06ab1209-ec8a-4f28-8927-d6e574288d44", "status": "failed", "steps": [["input", "succeeded"], ["triage", "succeeded"], ["reproduce", "succeeded"], ["repair", "failed"]], "t": 1797860076.41, "ts": "2026-12-21T13:34:36Z"}
+{"event": "issue_blocked_needs_operator", "issue": 7, "reason": "Stage repair exited with non-retryable code 5: repair attempt 1 ended 'interrupted' after 2 provider request(s); replaying needs explicit authorization (python -m noxx.vm.stage_cli authorize-replay --attempt 1)\n__NOXX_STAGE_ERROR_V1__={\"exit_code\":5,\"error_type\":\"StageFailure\",\"failure_kind\":\"replay", "t": 1797860076.412, "ts": "2026-12-21T13:34:36Z"}
+{"event": "idle_started", "next_poll": "2026-12-21T13:34:39Z", "reason": "no eligible queued issue; waiting for the next poll", "t": 1797860076.412, "ts": "2026-12-21T13:34:36Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:34:44Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860079.359, "ts": "2026-12-21T13:34:39Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:34:49Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860084.371, "ts": "2026-12-21T13:34:44Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:34:54Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860089.372, "ts": "2026-12-21T13:34:49Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:34:59Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860094.378, "ts": "2026-12-21T13:34:54Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:35:04Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860099.387, "ts": "2026-12-21T13:34:59Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:35:09Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860104.398, "ts": "2026-12-21T13:35:04Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:35:14Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860109.406, "ts": "2026-12-21T13:35:09Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:35:19Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860114.41, "ts": "2026-12-21T13:35:14Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:35:24Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860119.415, "ts": "2026-12-21T13:35:19Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:35:29Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860124.414, "ts": "2026-12-21T13:35:24Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:35:34Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860129.424, "ts": "2026-12-21T13:35:29Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:35:39Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860134.432, "ts": "2026-12-21T13:35:34Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:35:44Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860139.44, "ts": "2026-12-21T13:35:39Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:35:49Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860144.444, "ts": "2026-12-21T13:35:44Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:35:54Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860149.448, "ts": "2026-12-21T13:35:49Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:35:59Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860154.45, "ts": "2026-12-21T13:35:54Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:36:04Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860159.452, "ts": "2026-12-21T13:35:59Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:36:09Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860164.457, "ts": "2026-12-21T13:36:04Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:36:14Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860169.463, "ts": "2026-12-21T13:36:09Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:36:19Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860174.463, "ts": "2026-12-21T13:36:14Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:36:24Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860179.468, "ts": "2026-12-21T13:36:19Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:36:29Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860184.472, "ts": "2026-12-21T13:36:24Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:36:34Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860189.478, "ts": "2026-12-21T13:36:29Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:36:39Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860194.482, "ts": "2026-12-21T13:36:34Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:36:44Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860199.487, "ts": "2026-12-21T13:36:39Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:36:49Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860204.491, "ts": "2026-12-21T13:36:44Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:36:54Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860209.494, "ts": "2026-12-21T13:36:49Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:36:59Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860214.497, "ts": "2026-12-21T13:36:54Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:37:04Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860219.5, "ts": "2026-12-21T13:36:59Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:37:09Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860224.504, "ts": "2026-12-21T13:37:04Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:37:14Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860229.508, "ts": "2026-12-21T13:37:09Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:37:19Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860234.515, "ts": "2026-12-21T13:37:14Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:37:24Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860239.515, "ts": "2026-12-21T13:37:19Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:37:29Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860244.517, "ts": "2026-12-21T13:37:24Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:37:34Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860249.523, "ts": "2026-12-21T13:37:29Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:37:39Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860254.528, "ts": "2026-12-21T13:37:34Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:37:44Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860259.532, "ts": "2026-12-21T13:37:39Z"}
+{"event": "watch_poll", "http": 200, "new": [], "next_poll": "2026-12-21T13:37:49Z", "queued_total": 1, "ratelimit_remaining": null, "t": 1797860264.537, "ts": "2026-12-21T13:37:44Z"}
+{"event": "idle_ended", "seconds": 192.6, "t": 1797860269.047, "ts": "2026-12-21T13:37:49Z"}
+{"deadline": "2026-12-21T13:37:49Z", "event": "watch_finished", "polls": 45, "queued_total": 1, "reason": "duration_reached", "results": {"7": "blocked"}, "t": 1797860269.049, "ts": "2026-12-21T13:37:49Z"}
+{"event": "omega_stopped", "pid": 90223, "t": 1797860269.659, "ts": "2026-12-21T13:37:49Z"}
+{"cancelled": false, "event": "driver_finished", "morning_report": "‹local path›", "results": {"7": "blocked"}, "t": 1797860269.665, "ts": "2026-12-21T13:37:49Z", "vm_state": {"ledger": [], "runs": []}}

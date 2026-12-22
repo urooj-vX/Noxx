@@ -1,0 +1,150 @@
+{
+  "driver_restarts": 0,
+  "first_event": "2026-12-21T13:27:39Z",
+  "generated_at": "2026-12-21T13:28:27Z",
+  "issues": [
+    {
+      "dispatches": [
+        {
+          "idempotency_key": "ns-sonar-fixture-issue-7-d1",
+          "kind": "initial",
+          "omega_run_id": "workflow_run_61c2bb56-3061-4987-bee0-c391a98d86f6",
+          "t": "2026-12-21T13:27:42Z"
+        }
+      ],
+      "disposition": "done",
+      "failed_gates": [],
+      "issue": 7,
+      "provenance": {
+        "harness_commit": "315f71341fa0886147f64ed8c7ad6b157db36407",
+        "harness_files_sha256": {
+          "tests/test_noxx_issue_7.py": "8f5bc063a92dce3906f1e20a5b7f10eb46d77909d1cdfa89f134433929f348d5"
+        },
+        "issue": {
+          "body_sha256": "b6ceb1d839954b42c52a9444892e83efec5e71098dbbb7cca794eb6ebde74d23",
+          "fetched_at": "2026-12-21T13:27:39Z",
+          "source": "TEST FIXTURE from the plan (not a GitHub issue)",
+          "state": "fixture",
+          "url": "fixture:issue/7"
+        },
+        "reproducer_author": "operator (harness file)",
+        "upstream_commit": "d2d6db4fa2cf687aeb8b497d4ba493038e22b641"
+      },
+      "summary": {
+        "baseline": "315f71341fa0886147f64ed8c7ad6b157db36407",
+        "budget": {
+          "max_requests": 10,
+          "run_id": "ns-sonar-fixture-issue-7",
+          "used": 4
+        },
+        "candidate": "5027b9e37495dc47abd92c38d112123484c3b5ca",
+        "gates": {
+          "baseline_reproducer_failed": true,
+          "candidate_bound": "5027b9e37495dc47abd92c38d112123484c3b5ca",
+          "candidate_provenance_verified": true,
+          "existing_tests_pass": true,
+          "reproducer_passes_on_candidate": true,
+          "reproducer_unchanged": true,
+          "sonar_quality_gate": {
+            "analysis_id": "7e97cca3-fe27-4660-82d2-cbbc01e46f39",
+            "analysis_revision": "5027b9e37495dc47abd92c38d112123484c3b5ca",
+            "baseline_analysis": {
+              "analysis_id": "5e1a6abc-542f-4ffd-b1d9-5e416d5e2e93",
+              "ce_task_id": "3579a2a5-70d4-43dd-a845-0208356366dd",
+              "revision": "315f71341fa0886147f64ed8c7ad6b157db36407",
+              "status": "OK"
+            },
+            "candidate": "5027b9e37495dc47abd92c38d112123484c3b5ca",
+            "ce_task_id": "9fd956cf-5aac-4625-bbda-278a7d03423b",
+            "conditions": [
+              {
+                "actualValue": "0.0",
+                "comparator": "LT",
+                "errorThreshold": "80",
+                "metricKey": "new_coverage",
+                "status": "OK"
+              },
+              {
+                "actualValue": "0.0",
+                "comparator": "GT",
+                "errorThreshold": "3",
+                "metricKey": "new_duplicated_lines_density",
+                "status": "OK"
+              },
+              {
+                "actualValue": "0",
+                "comparator": "GT",
+                "errorThreshold": "0",
+                "metricKey": "new_violations",
+                "status": "OK"
+              }
+            ],
+            "details": "All quality gate conditions passed.",
+            "finished_at": 1797859705.183,
+            "gate_project_key": "noxx-fixture-candidates-5027b9e37495-af7550d9",
+            "materialized": {
+              "commit": "5027b9e37495dc47abd92c38d112123484c3b5ca",
+              "files": 8,
+              "skipped_non_regular": [],
+              "tree_manifest_sha256": "b11568778bb836bd644cf9a12df328e257662848edda898a70fbb72c54c95a31"
+            },
+            "project_key": "noxx-fixture-candidates-5027b9e37495-af7550d9",
+            "server_url": "http://localhost:9000",
+            "sonar_status": "OK",
+            "started_at": 1797859681.176,
+            "status": "OK"
+          }
+        },
+        "issue": 7,
+        "outcome": "FIXED_VERIFIED",
+        "product_outcome": "reproduced and fixed",
+        "provider_mode": "fixture",
+        "real_inference": false,
+        "reason": "unchanged reproducer and existing tests pass on the candidate in a fresh guest",
+        "repair_attempts": [
+          {
+            "attempt": 1,
+            "replay_authorized": false,
+            "requests_sent": 4,
+            "status": "completed"
+          }
+        ],
+        "run_id": "ns-sonar-fixture-issue-7",
+        "spec_sha256": "12c75960b2bdd01ceede951dac98f13cd4991f3e41f644408088a7fa854b92d6",
+        "stages": {
+          "repair": {
+            "completed_at": 1797859679.05,
+            "record_sha256": "e5d35221dbbc73b81ced1100ef4bb5e4368d8b09e2189e1c90c45d6603c63bdc",
+            "vm_runs": [
+              "20261221T185744-3feed0e6"
+            ]
+          },
+          "reproduce": {
+            "completed_at": 1797859664.464,
+            "record_sha256": "f9642b1105604394e510e5861b9d639f43d70662b0bba344456734d08cef6e58",
+            "vm_runs": [
+              "20261221T185742-eeda4d4d"
+            ]
+          },
+          "triage": {
+            "completed_at": 1797859662.457,
+            "record_sha256": "a6165c64bb9e8eb80aa60d02364d3f651448edc31bd8ab28eb25062a3682f1f3",
+            "vm_runs": []
+          },
+          "verify": {
+            "completed_at": 1797859705.216,
+            "record_sha256": "7989428e68f3ea3b0d6d7bd82d237f49059bbc6b60e0d1aa84b32e9ba5250353",
+            "vm_runs": [
+              "20261221T185759-ce99c433"
+            ]
+          }
+        }
+      },
+      "title": "Items exactly at the restock threshold are not reported",
+      "url": "fixture:issue/7"
+    }
+  ],
+  "last_event": "2026-12-21T13:28:27Z",
+  "queue_id": "ns-sonar-fixture",
+  "v": 1
+}

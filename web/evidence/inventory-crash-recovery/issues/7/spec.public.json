@@ -1,0 +1,48 @@
+{
+  "v": 1,
+  "run_id": "ns-plug-driver-repair-issue-7",
+  "baseline": "315f71341fa0886147f64ed8c7ad6b157db36407",
+  "issue": {
+    "body": "`restock_needed(levels, threshold)` is documented to return items whose stock is *at or below* the threshold, but an item whose level equals the threshold is missing from the result. Example: `restock_needed({'gear': 5, 'spring': 7, 'pin': 2}, 5)` returns `['pin']`; expected `['gear', 'pin']`.",
+    "expected_failure": "AssertionError",
+    "id": 7,
+    "protected": [
+      "tests/",
+      "tests/test_noxx_issue_7.py"
+    ],
+    "reproducer": "tests/test_noxx_issue_7.py",
+    "tests": [
+      "python3",
+      "-I",
+      "-B",
+      "run_tests.py"
+    ],
+    "title": "Items exactly at the restock threshold are not reported"
+  },
+  "provenance": {
+    "harness_commit": "315f71341fa0886147f64ed8c7ad6b157db36407",
+    "harness_files_sha256": {
+      "tests/test_noxx_issue_7.py": "8f5bc063a92dce3906f1e20a5b7f10eb46d77909d1cdfa89f134433929f348d5"
+    },
+    "issue": {
+      "body_sha256": "b6ceb1d839954b42c52a9444892e83efec5e71098dbbb7cca794eb6ebde74d23",
+      "fetched_at": "2026-12-21T12:33:06Z",
+      "source": "TEST FIXTURE from the plan (not a GitHub issue)",
+      "state": "fixture",
+      "url": "fixture:issue/7"
+    },
+    "reproducer_author": "operator (harness file)",
+    "upstream_commit": "d2d6db4fa2cf687aeb8b497d4ba493038e22b641"
+  },
+  "provider": {
+    "mode": "fixture",
+    "model": "z-ai/glm-5.3:free",
+    "fixture": "issue7-fix"
+  },
+  "budget": {
+    "max_requests": 10
+  },
+  "max_repair_attempts": 1,
+  "repair_seconds": 600,
+  "_projection": "spec.json projected for publication: repository, VM and credential-file locations removed"
+}

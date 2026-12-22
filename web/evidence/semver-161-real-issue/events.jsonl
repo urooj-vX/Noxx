@@ -1,0 +1,9 @@
+{"event": "driver_started", "pid": 47788, "plan_sha256": "5b0a4f72ee1865b70b991b3d5bb7a1dad28a42f3c76620f41a1ce19cc46aafe3", "provider_mode": "disabled", "real_inference": false, "resumed": false, "t": 1797856282.175, "ts": "2026-12-21T12:31:22Z", "vm_state": {"ledger": [], "runs": []}}
+{"commit": "2cbbee3154d9011cee873ae3a020cd17c669f6df", "event": "acquire_repo", "repo": "rbarrois/python-semanticversion", "t": 1797856282.175, "ts": "2026-12-21T12:31:22Z"}
+{"body_sha256": "9e9f4d5486e639ba2471c1475e747633aea538105b8f18a1dd336f084adef89d", "event": "issue_ingested", "issue": 161, "state": "open", "t": 1797856284.07, "ts": "2026-12-21T12:31:24Z", "url": "https://github.com/rbarrois/python-semanticversion/issues/161"}
+{"event": "queue_sealed", "issues": [161], "record_sha256": "3508128383f1c58b0e6bbc239fa7da8cba9682acb753274b1c37acff15fd7ffb", "t": 1797856284.302, "ts": "2026-12-21T12:31:24Z"}
+{"event": "omega_started", "pid": 47821, "serve_log": "serve-1.log", "t": 1797856286.845, "ts": "2026-12-21T12:31:26Z", "url": "http://127.0.0.1:50803"}
+{"event": "omega_run_started", "idempotency_key": "ns-semver-161-issue-161-d1", "issue": 161, "omega_run_id": "workflow_run_4b91692d-7fff-4a6d-8b2e-d91ddc953ec6", "t": 1797856286.878, "thread": "ns-semver-161-issue-161", "ts": "2026-12-21T12:31:26Z"}
+{"event": "omega_run_finished", "issue": 161, "omega_run_id": "workflow_run_4b91692d-7fff-4a6d-8b2e-d91ddc953ec6", "status": "failed", "steps": [["input", "succeeded"], ["triage", "succeeded"], ["reproduce", "succeeded"], ["repair", "failed"]], "t": 1797856290.911, "ts": "2026-12-21T12:31:30Z"}
+{"event": "omega_stopped", "pid": 47821, "t": 1797856291.537, "ts": "2026-12-21T12:31:31Z"}
+{"event": "driver_finished", "morning_report": "‹local path›", "results": {"161": "done"}, "t": 1797856291.539, "ts": "2026-12-21T12:31:31Z", "vm_state": {"ledger": [], "runs": []}}

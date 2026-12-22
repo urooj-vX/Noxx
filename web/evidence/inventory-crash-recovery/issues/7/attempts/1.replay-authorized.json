@@ -1,0 +1,1 @@
+{"attempt":1,"authorized_at":1797856409.298,"authorized_by":"phase8-demo-operator","budget_at_authorization":{"max_requests":10,"run_id":"ns-plug-driver-repair-issue-7","used":2},"reason":"replay the interrupted attempt (fixture model)","record_sha256":"91d5dec03c7d68f13e43c497db13dce068385afc3727148bd98be28b341b6474"}

@@ -1,0 +1,63 @@
+{
+  "bundle": "semver-161-real-issue",
+  "label": "Real GitHub issue reproduced in a disposable VM; repair not attempted (no provider configured)",
+  "source_state_dir": "real161b/state",
+  "exported_at": "2026-12-21T16:48:42.272Z",
+  "note": "Recorded Noxx run exported for demo mode. Files are byte-identical to the originals except where scrubbed is true.",
+  "files": [
+    {
+      "path": "events.jsonl",
+      "original_sha256": "b86181634a5d94ae3eea14f000c7a366b3cc74a0d4b04d88700f45b796a2472f",
+      "exported_sha256": "47b5430e388b2a8f5c5da80a2992f48ca0761bc1c5b3a7459f5fd69bfbb112f3",
+      "scrubbed": true
+    },
+    {
+      "path": "morning-report.json",
+      "original_sha256": "94369df9a7d17921b44498e6f06a2104e16e02f15aefbcbd5a310739e3a89e38",
+      "exported_sha256": "94369df9a7d17921b44498e6f06a2104e16e02f15aefbcbd5a310739e3a89e38",
+      "scrubbed": false
+    },
+    {
+      "path": "morning-report.md",
+      "original_sha256": "16d817f3b87f4b7072340829d6fc97e87db0d7cb7ab44c122c99712c8bb6345b",
+      "exported_sha256": "16d817f3b87f4b7072340829d6fc97e87db0d7cb7ab44c122c99712c8bb6345b",
+      "scrubbed": false
+    },
+    {
+      "path": "queue.json",
+      "original_sha256": "594823e0024de5471cdfcc806fcf6e5cdfdc911562e91de36c75c788e39f4950",
+      "exported_sha256": "594823e0024de5471cdfcc806fcf6e5cdfdc911562e91de36c75c788e39f4950",
+      "scrubbed": false
+    },
+    {
+      "path": "dispatch/161.1.json",
+      "original_sha256": "272a99d98b41427b1d0f66a74c70f9860928b41952db6a343ef10b2bc53c1ef0",
+      "exported_sha256": "272a99d98b41427b1d0f66a74c70f9860928b41952db6a343ef10b2bc53c1ef0",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/161/report.json",
+      "original_sha256": "86a6505cd2e0f02048363c48f1c1cfaf28e6c8b237364d3c140b5ce632893919",
+      "exported_sha256": "86a6505cd2e0f02048363c48f1c1cfaf28e6c8b237364d3c140b5ce632893919",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/161/budget.json",
+      "original_sha256": "9551492a1122cae107098665d452500eb883bd1fb30b6055280f543508e7cf50",
+      "exported_sha256": "9551492a1122cae107098665d452500eb883bd1fb30b6055280f543508e7cf50",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/161/stages/reproduce.json",
+      "original_sha256": "64b79d8aae1bd8a5256b0a4ef7a8fd42da2d908919d78244cfae4caee0ad36f5",
+      "exported_sha256": "64b79d8aae1bd8a5256b0a4ef7a8fd42da2d908919d78244cfae4caee0ad36f5",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/161/stages/triage.json",
+      "original_sha256": "a21688bc9a9cbdc37c867864ce4c6d2703207f4c1fff131869e2a7d6810d7f0c",
+      "exported_sha256": "a21688bc9a9cbdc37c867864ce4c6d2703207f4c1fff131869e2a7d6810d7f0c",
+      "scrubbed": false
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "v": 1,
+  "run_id": "ns-semver-161-issue-161",
+  "baseline": "86dfe222d56440f02ee5178902ca91f20b77d961",
+  "issue": {
+    "body": "`Version`, `Version.parse`, `Version.coerce` and `validate()` accept non-ASCII Unicode digits in the major, minor and patch fields. SemVer 2.0.0 numeric identifiers are ASCII digits only, and the README says the library \"follows strictly the 2.0.0 version of the SemVer scheme\".\n\nReproduction (semantic_version 2.10.0, also current master 2cbbee3, Python 3.10, Windows):\n\n```python\nimport semantic_version as sv\nprint(sv.Version('1.2.\\u0663'))         # 1.2.3   (U+0663 ARABIC-INDIC DIGIT THREE)\nprint(sv.Version('1.2.3\\u0663'))        # 1.2.33\nprint(sv.Version('\\uff11.2.3'))         # 1.2.3   (U+FF11 FULLWIDTH DIGIT ONE)\nprint(sv.validate('1.2.\\u0663'))        # True\nprint(sv.Version('1.2.\\u0663') == sv.Version('1.2.3'))   # True\nprint(sv.Version('1.2.\\u0660\\u0663'))   # 1.2.3, although sv.Version('1.2.03') is rejected for its leading zero\n```\n\nThe spec parsers already reject the same characters, for example `sv.SimpleSpec('==1.2.\\u0663')` and `sv.NpmSpec('>=\\uff11.0.0')` raise ValueError, so `Version` and the spec parsers currently disagree.\n\nCause: `Version.version_re` and `Version.partial_version_re` (semantic_version/base.py lines 81 and 82), and `base_re` in `Version.coerce` (line 245), use `\\d`, which matches any Unicode decimal digit in Python 3 unless `re.ASCII` is set. `SimpleSpec.Parser.NUMBER` and `NpmSpec.Parser.NUMBER` already use `[0-9]`.\n\nSuggested fix: replace `\\d` with `[0-9]` in those three patterns. With that change the existing test suite still passes for me (54 passed, Django tests skipped).\n\nA related, smaller point, which you may well consider intended: because the patterns end in `$` rather than `\\Z`, a single trailing newline is accepted (`sv.validate('1.2.3\\n')` is True), while `'1.2.3\\r\\n'` and `'1.2.3 '` are rejected. I can see that accepting `'1.2.3\\n'` is convenient when reading a VERSION file, so I am only mentioning it in case you want `validate()` to be strict there too.\n\nI found this with [qikly](https://github.com/gal-a/qikly)'s `--bad-inputs` option, using a SemVer catalog that was contributed to the project ([semver.yaml](https://github.com/gal-a/qikly/blob/main/docs/bad_input_catalogs/semver.yaml)); its non-ASCII digit family produced the input. I used AI assistance (Claude) to investigate and I checked the reproduction by hand.\n",
+    "expected_failure": "AssertionError: ValueError not raised",
+    "id": 161,
+    "protected": [
+      "semantic_version-2.10.1.dev0.dist-info/",
+      "semantic_version-2.10.1.dev0.dist-info/METADATA",
+      "tests/",
+      "tests/test_noxx_issue_161.py"
+    ],
+    "reproducer": "tests/test_noxx_issue_161.py",
+    "tests": [
+      "python3",
+      "-B",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests",
+      "-t",
+      "."
+    ],
+    "title": "`Version()` and `validate()` accept non-ASCII digits such as '1.2.\\u0663'"
+  },
+  "provenance": {
+    "harness_commit": "86dfe222d56440f02ee5178902ca91f20b77d961",
+    "harness_files_sha256": {
+      "semantic_version-2.10.1.dev0.dist-info/METADATA": "05894b3eb596a57070a485315dc1c9201bab34c25545cdd3562c3ee62e8b6573",
+      "tests/test_noxx_issue_161.py": "dc2b46a50d4e839fe5cb33f27cfe8340b5171d50c4afdcc3263e9cb78526c5a6"
+    },
+    "issue": {
+      "author": "gal-a",
+      "body_sha256": "9e9f4d5486e639ba2471c1475e747633aea538105b8f18a1dd336f084adef89d",
+      "body_truncated": false,
+      "created_at": "2026-11-29T10:43:29Z",
+      "fetched_at": "2026-12-21T12:31:24Z",
+      "payload_sha256": "eedab6a31a199a1b74baa10efb2ed01606f52e2a5ebb3b7c642521ad8e5ab0b0",
+      "repo": "rbarrois/python-semanticversion",
+      "state": "open",
+      "updated_at": "2026-11-29T10:43:29Z",
+      "url": "https://github.com/rbarrois/python-semanticversion/issues/161"
+    },
+    "reproducer_author": "operator (harness file)",
+    "upstream_commit": "2cbbee3154d9011cee873ae3a020cd17c669f6df"
+  },
+  "provider": {
+    "mode": "disabled"
+  },
+  "budget": {
+    "max_input_tokens": 400000,
+    "max_output_tokens": 80000,
+    "max_requests": 20
+  },
+  "max_repair_attempts": 1,
+  "repair_seconds": 1200,
+  "_projection": "spec.json projected for publication: repository, VM and credential-file locations removed"
+}

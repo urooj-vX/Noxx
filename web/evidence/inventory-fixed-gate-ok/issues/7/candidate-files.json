@@ -1,0 +1,25 @@
+{
+  "method": "git cat-file of each changed path at the baseline and candidate commits; SHA-256 compared with stages/repair.json",
+  "baseline": "315f71341fa0886147f64ed8c7ad6b157db36407",
+  "candidate": "5027b9e37495dc47abd92c38d112123484c3b5ca",
+  "files": [
+    {
+      "path": "inventory/stock.py",
+      "before": {
+        "sha256": "b383bfd3f0e6d221ab0b883c02708ad563b25a62d82051898f7da8ec4e49a0b1",
+        "expected": "b383bfd3f0e6d221ab0b883c02708ad563b25a62d82051898f7da8ec4e49a0b1",
+        "verified": true,
+        "text": "\"\"\"Stock-level helpers.\"\"\"\n\n\ndef restock_needed(levels, threshold):\n    \"\"\"Return the names of items whose stock level is at or below `threshold`, sorted by name.\n\n    `levels` maps item name -> current stock level (int). An item exactly at the threshold must be restocked.\n    \"\"\"\n    if threshold < 0:\n        raise ValueError(\"threshold must be non-negative\")\n    return sorted(name for name, level in levels.items() if level < threshold)\n\n\ndef total_units(levels):\n    \"\"\"Total number of units across all items.\"\"\"\n    return sum(levels.values())\n",
+        "missing": false
+      },
+      "after": {
+        "sha256": "3232ad61a027f5465fc0ab16293039db4e9f8672ed0868328be319e746fdb04d",
+        "expected": "3232ad61a027f5465fc0ab16293039db4e9f8672ed0868328be319e746fdb04d",
+        "verified": true,
+        "text": "\"\"\"Stock-level helpers.\"\"\"\n\n\ndef restock_needed(levels, threshold):\n    \"\"\"Return the names of items whose stock level is at or below `threshold`, sorted by name.\n\n    `levels` maps item name -> current stock level (int). An item exactly at the threshold must be restocked.\n    \"\"\"\n    if threshold < 0:\n        raise ValueError(\"threshold must be non-negative\")\n    return sorted(name for name, level in levels.items() if level <= threshold)\n\n\ndef total_units(levels):\n    \"\"\"Total number of units across all items.\"\"\"\n    return sum(levels.values())\n",
+        "missing": false
+      },
+      "binary": false
+    }
+  ]
+}

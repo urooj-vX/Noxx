@@ -1,0 +1,75 @@
+{
+  "bundle": "inventory-watch-mode",
+  "label": "Watch mode: polled a feed, refused ineligible items, repair interrupted and blocked for the operator",
+  "source_state_dir": "watch1/state",
+  "exported_at": "2026-12-21T16:48:42.180Z",
+  "note": "Recorded Noxx run exported for demo mode. Files are byte-identical to the originals except where scrubbed is true.",
+  "files": [
+    {
+      "path": "events.jsonl",
+      "original_sha256": "c22ceeabd8ed3949d169d18619b100e284d0566a6c0d56d68d9697cf28aa8b6e",
+      "exported_sha256": "4986d62d00df5e71046c852edfe51fa419f97ec26757c8a8bdccc79e102846ed",
+      "scrubbed": true
+    },
+    {
+      "path": "morning-report.json",
+      "original_sha256": "568a83c73d0c810dd138def93276479d23711f095505c9dc69bd411a526bcd28",
+      "exported_sha256": "e3267545f0fe379843ff806ab84e4f687875d9a9a46242b3c5a9b5cfd0f7fe6b",
+      "scrubbed": true
+    },
+    {
+      "path": "morning-report.md",
+      "original_sha256": "ca9d988d6db72473df98e854499657fa092986bb5699c93198ba0229cc891992",
+      "exported_sha256": "878c3ff32c7376204d73c5aae51e41053fdd2640b9212cf4bd0302a8270fa4c0",
+      "scrubbed": true
+    },
+    {
+      "path": "watch.json",
+      "original_sha256": "4d1840c5cd97763a86161290d1c8a75dec2586d4f61f2bb8100eb38af120178a",
+      "exported_sha256": "6471fb478d2bf367edde2c7d9fec999b468c9303d461c7dd3f5743b4ee107acf",
+      "scrubbed": true
+    },
+    {
+      "path": "queue.d/7.json",
+      "original_sha256": "bd8c8e38d898bd159548d5ecaab74fe269def4d515e030e28dfab7b590b8ee00",
+      "exported_sha256": "83c0b41717175481f7a855a2818e64b32c48036f74099a8bbb57d119f696c4a1",
+      "scrubbed": true
+    },
+    {
+      "path": "dispatch/7.1.json",
+      "original_sha256": "5490f1bcc51f3175e7d475246e57d0b36c39a73597b87fc14b81f7f1e9ab5bf7",
+      "exported_sha256": "5490f1bcc51f3175e7d475246e57d0b36c39a73597b87fc14b81f7f1e9ab5bf7",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/7/budget.json",
+      "original_sha256": "0a9793d7fec417481ce96f47ed948956490b71978cb818588d470848cdd6ece7",
+      "exported_sha256": "0a9793d7fec417481ce96f47ed948956490b71978cb818588d470848cdd6ece7",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/7/stages/reproduce.json",
+      "original_sha256": "2952c44aa1b50e75dafdbf1a00edeb728774971ecda2cfc614c13a577397904c",
+      "exported_sha256": "2952c44aa1b50e75dafdbf1a00edeb728774971ecda2cfc614c13a577397904c",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/7/stages/triage.json",
+      "original_sha256": "399a695778f86a528858f9293279a7df926112ae9529c21a0341b878bff81960",
+      "exported_sha256": "399a695778f86a528858f9293279a7df926112ae9529c21a0341b878bff81960",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/7/attempts/1.finished.json",
+      "original_sha256": "d4817605c125d30b291aa40860edadf0f68fba28ac7e443950b588fbfc56cd08",
+      "exported_sha256": "d4817605c125d30b291aa40860edadf0f68fba28ac7e443950b588fbfc56cd08",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/7/attempts/1.started.json",
+      "original_sha256": "c8b5a272d6f8c96c05aca3a60e898aed60d5778238ef88921d509bb1ac153dee",
+      "exported_sha256": "c8b5a272d6f8c96c05aca3a60e898aed60d5778238ef88921d509bb1ac153dee",
+      "scrubbed": false
+    }
+  ]
+}

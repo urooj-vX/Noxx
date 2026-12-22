@@ -1,0 +1,120 @@
+{
+  "driver_restarts": 2,
+  "first_event": "2026-12-21T12:33:06Z",
+  "generated_at": "2026-12-21T12:34:04Z",
+  "issues": [
+    {
+      "dispatches": [
+        {
+          "idempotency_key": "ns-plug-driver-repair-issue-7-d1",
+          "kind": "initial",
+          "omega_run_id": "workflow_run_c0c390a4-53ec-4c91-a287-5a091c45aae6",
+          "t": "2026-12-21T12:33:08Z"
+        },
+        {
+          "kind": "rerun_after_authorization",
+          "omega_run_id": "workflow_run_d61d8bfb-e563-4aa5-9334-dc678f6c2fde",
+          "rerun_of": "workflow_run_c0c390a4-53ec-4c91-a287-5a091c45aae6",
+          "t": "2026-12-21T12:33:31Z"
+        }
+      ],
+      "disposition": "done",
+      "failed_gates": [
+        "sonar_quality_gate INCOMPLETE: no SonarQube Quality Gate result is bound to this exact candidate revision"
+      ],
+      "issue": 7,
+      "provenance": {
+        "harness_commit": "315f71341fa0886147f64ed8c7ad6b157db36407",
+        "harness_files_sha256": {
+          "tests/test_noxx_issue_7.py": "8f5bc063a92dce3906f1e20a5b7f10eb46d77909d1cdfa89f134433929f348d5"
+        },
+        "issue": {
+          "body_sha256": "b6ceb1d839954b42c52a9444892e83efec5e71098dbbb7cca794eb6ebde74d23",
+          "fetched_at": "2026-12-21T12:33:06Z",
+          "source": "TEST FIXTURE from the plan (not a GitHub issue)",
+          "state": "fixture",
+          "url": "fixture:issue/7"
+        },
+        "reproducer_author": "operator (harness file)",
+        "upstream_commit": "d2d6db4fa2cf687aeb8b497d4ba493038e22b641"
+      },
+      "summary": {
+        "baseline": "315f71341fa0886147f64ed8c7ad6b157db36407",
+        "budget": {
+          "max_requests": 10,
+          "run_id": "ns-plug-driver-repair-issue-7",
+          "used": 6
+        },
+        "candidate": "5027b9e37495dc47abd92c38d112123484c3b5ca",
+        "gates": {
+          "baseline_reproducer_failed": true,
+          "candidate_bound": "5027b9e37495dc47abd92c38d112123484c3b5ca",
+          "candidate_provenance_verified": true,
+          "existing_tests_pass": true,
+          "reproducer_passes_on_candidate": true,
+          "reproducer_unchanged": true,
+          "sonar_quality_gate": {
+            "candidate": "5027b9e37495dc47abd92c38d112123484c3b5ca",
+            "reason": "no SonarQube Quality Gate result is bound to this exact candidate revision",
+            "status": "INCOMPLETE"
+          }
+        },
+        "issue": 7,
+        "outcome": "FIXED_VERIFIED",
+        "product_outcome": "reproduced only",
+        "provider_mode": "fixture",
+        "real_inference": false,
+        "reason": "unchanged reproducer and existing tests pass on the candidate in a fresh guest",
+        "repair_attempts": [
+          {
+            "attempt": 1,
+            "replay_authorized": true,
+            "requests_sent": 2,
+            "status": "interrupted"
+          },
+          {
+            "attempt": 2,
+            "replay_authorized": false,
+            "requests_sent": 4,
+            "status": "completed"
+          }
+        ],
+        "run_id": "ns-plug-driver-repair-issue-7",
+        "spec_sha256": "9a813802f12d53d0a767efad4017dcd2c4195374319805eb5bfe3feb384e5862",
+        "stages": {
+          "repair": {
+            "completed_at": 1797856440.598,
+            "record_sha256": "5a183a52cec4f2bd9994f9c22884867c98907f0eb18aeda62d8686d1fd601c7e",
+            "vm_runs": [
+              "20261221T180331-763c76bd"
+            ]
+          },
+          "reproduce": {
+            "completed_at": 1797856391.174,
+            "record_sha256": "defa9c013f096bd45abbc7b85988c3946aabc8d326ba1b865da9eaaa48a709fa",
+            "vm_runs": [
+              "20261221T180309-8850f903"
+            ]
+          },
+          "triage": {
+            "completed_at": 1797856389.016,
+            "record_sha256": "76ad0c61ec11fc5b32d9c3273839f3db2a501a433a76c1d0f8eda68ee2cb5df8",
+            "vm_runs": []
+          },
+          "verify": {
+            "completed_at": 1797856442.705,
+            "record_sha256": "474c90e2b13b54250802ed6d53c19fdb33a08c4a3e36676deff6774a1ea095c3",
+            "vm_runs": [
+              "20261221T180400-4c3046b8"
+            ]
+          }
+        }
+      },
+      "title": "Items exactly at the restock threshold are not reported",
+      "url": "fixture:issue/7"
+    }
+  ],
+  "last_event": "2026-12-21T12:34:04Z",
+  "queue_id": "ns-plug-driver-repair",
+  "v": 1
+}

@@ -1,0 +1,119 @@
+{
+  "bundle": "inventory-crash-recovery",
+  "label": "Driver crashed once during repair and resumed from checkpoints; an operator then restarted it after a recorded replay authorization",
+  "source_state_dir": "plug-driver-repair/state",
+  "exported_at": "2026-12-21T16:48:42.087Z",
+  "note": "Recorded Noxx run exported for demo mode. Files are byte-identical to the originals except where scrubbed is true.",
+  "files": [
+    {
+      "path": "events.jsonl",
+      "original_sha256": "a5674a0bd6f17f7ccddad3875472ba095a91669e72d8f37a4fe156b363a0c6cf",
+      "exported_sha256": "d7175cb63af743df052c1c7418a7c0913cff945dd7247442c94ad4ffaa840dc4",
+      "scrubbed": true
+    },
+    {
+      "path": "morning-report.json",
+      "original_sha256": "e6dabadf893107220455a14bb93d3bc22b007c357f6a8154b9301c4b88ab4ce4",
+      "exported_sha256": "e6dabadf893107220455a14bb93d3bc22b007c357f6a8154b9301c4b88ab4ce4",
+      "scrubbed": false
+    },
+    {
+      "path": "morning-report.md",
+      "original_sha256": "4851a7150670e3c8b6c349d76c497b9b4b703e1ac4b9cc64d43ceff4d7747409",
+      "exported_sha256": "c26b16b69bfed8c8939694cc65262f46e9185e5630052571c5fed52c2967c0a2",
+      "scrubbed": true
+    },
+    {
+      "path": "queue.json",
+      "original_sha256": "db4edb6d24218ef688c3055b3f078b191619e06e52a4b6cb05a32428cf3b79c4",
+      "exported_sha256": "db4edb6d24218ef688c3055b3f078b191619e06e52a4b6cb05a32428cf3b79c4",
+      "scrubbed": false
+    },
+    {
+      "path": "dispatch/7.1.json",
+      "original_sha256": "9121cc1ba12ff7cd08a2477fdc11ea2963fd274bdec3a29b4edc55f1d093a7bf",
+      "exported_sha256": "9121cc1ba12ff7cd08a2477fdc11ea2963fd274bdec3a29b4edc55f1d093a7bf",
+      "scrubbed": false
+    },
+    {
+      "path": "dispatch/7.2.json",
+      "original_sha256": "61ab4cb042a4702cd208f9009fec70558fe0afc4cb731d8ec7fa2794b712a5ba",
+      "exported_sha256": "61ab4cb042a4702cd208f9009fec70558fe0afc4cb731d8ec7fa2794b712a5ba",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/7/report.json",
+      "original_sha256": "fc1579e876149d71217abd74d933458ae1baf5e58bdf77c006c13c00306d1c4d",
+      "exported_sha256": "fc1579e876149d71217abd74d933458ae1baf5e58bdf77c006c13c00306d1c4d",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/7/budget.json",
+      "original_sha256": "2fba8496cb1eac47d4128b81ec40b5f8831670a5749dcd3a0fedc1718bd36015",
+      "exported_sha256": "2fba8496cb1eac47d4128b81ec40b5f8831670a5749dcd3a0fedc1718bd36015",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/7/stages/repair.json",
+      "original_sha256": "a7b4c433c73167f535117b00e73ecb51c7a77d1a7db8b6b1f2a7f21769db20d9",
+      "exported_sha256": "a7b4c433c73167f535117b00e73ecb51c7a77d1a7db8b6b1f2a7f21769db20d9",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/7/stages/reproduce.json",
+      "original_sha256": "93f7b549e0837a98019e460d6ee0ab0ba83b1ba229066a29d98e80f88e3f9398",
+      "exported_sha256": "93f7b549e0837a98019e460d6ee0ab0ba83b1ba229066a29d98e80f88e3f9398",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/7/stages/triage.json",
+      "original_sha256": "3b3227989888773d218a367fb7b9080f6acdd95a953969f4734c86ccad56b008",
+      "exported_sha256": "3b3227989888773d218a367fb7b9080f6acdd95a953969f4734c86ccad56b008",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/7/stages/verify.json",
+      "original_sha256": "e377913c44679cc28bf82ed195018664b2fe80d885ed980f0363e33075065fa5",
+      "exported_sha256": "e377913c44679cc28bf82ed195018664b2fe80d885ed980f0363e33075065fa5",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/7/attempts/1.finished.json",
+      "original_sha256": "9e6f284852351d88fc98e85a00b430d764c47503cf0469f79d2922d02a37abc8",
+      "exported_sha256": "9e6f284852351d88fc98e85a00b430d764c47503cf0469f79d2922d02a37abc8",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/7/attempts/1.replay-authorized.json",
+      "original_sha256": "7f1b21ca64f28816e19d173648bba444d7142433f97c371d007c7a3ac5322206",
+      "exported_sha256": "7f1b21ca64f28816e19d173648bba444d7142433f97c371d007c7a3ac5322206",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/7/attempts/1.started.json",
+      "original_sha256": "8cc1ed4b69300cccbf30e0b591abad0e0c39bc5214660f7976373033b987869e",
+      "exported_sha256": "8cc1ed4b69300cccbf30e0b591abad0e0c39bc5214660f7976373033b987869e",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/7/attempts/2.finished.json",
+      "original_sha256": "1b9b32b047629d7961ae08c7eb429bee83c8838a9e5480ca63e2a57150fba1d9",
+      "exported_sha256": "1b9b32b047629d7961ae08c7eb429bee83c8838a9e5480ca63e2a57150fba1d9",
+      "scrubbed": false
+    },
+    {
+      "path": "issues/7/attempts/2.started.json",
+      "original_sha256": "837bdf2527b43c4ca77796667ddfc1553e81e4c7b36f872982aca632b7e2c205",
+      "exported_sha256": "837bdf2527b43c4ca77796667ddfc1553e81e4c7b36f872982aca632b7e2c205",
+      "scrubbed": false
+    }
+  ],
+  "corrections": [
+    {
+      "field": "label",
+      "previous": "Driver killed twice during repair; resumed from checkpoints after a recorded replay authorization",
+      "reason": "The events record one driver crash (a driver_started with no driver_finished) and one operator restart after replay_authorized, not two kills. Only this description changed; no exported file or hash was modified.",
+      "date": "2026-12-22"
+    }
+  ]
+}
