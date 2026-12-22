@@ -48,3 +48,32 @@ from the run's state directory. It replaces machine paths with `$RUNS` and `~`. 
 3. `grep -rE '/Users/|sk-or-|AIza' web/evidence` finds nothing.
 
 Publishing the site is a public, outward-facing action. It needs the project owner's approval.
+
+## Vercel (Hobby)
+
+The repository includes `web/vercel.json`, which installs from the lockfile without install scripts and runs
+`next build`. The recorded runs are read from `web/evidence` at request time. `next.config.ts` includes them in
+the serverless bundle explicitly (`outputFileTracingIncludes`), and the build traces no file outside `web/`.
+
+Project settings:
+
+| Setting | Value |
+|---|---|
+| Root Directory | `web` |
+| Framework | Next.js (from `vercel.json`) |
+| Environment variable `NOXX_PUBLIC` | `1` (Production and Preview) |
+| Environment variable `NOXX_ALLOWED_HOSTS` | the production domain, for example `noxx-urooj-vx.vercel.app` |
+
+Do **not** set `NOXX_CONTROL` or `NOXX_RUNS_DIR` on Vercel. Without `NOXX_RUNS_DIR` there is no live source,
+and without `NOXX_CONTROL` there is no execution control. Public mode also returns 404 for both, whatever else
+is set.
+
+Requests to any other host get HTTP 421, which includes Vercel's per-deployment preview URLs. To view a preview
+deployment, add its host to `NOXX_ALLOWED_HOSTS` for Preview only.
+
+After deploying, run the checks above against the production URL, over HTTPS and without the `Host` header:
+`/`, `/demo` and the recorded briefs return 200, while `/live`, `/live/launch`, `/api/control/start` (GET and
+POST) and `/api/live/runs/x/head` return 404.
+
+Vercel's Hobby plan is for personal, non-commercial use. Noxx is an unmonetised open-source project; whether it
+qualifies is the account owner's decision.

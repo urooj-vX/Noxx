@@ -29,6 +29,10 @@ const config: NextConfig = {
   experimental: { agentUpgrade: false },
   poweredByHeader: false,
   serverExternalPackages: [],
+  // The recorded runs are read from ./evidence at request time through a computed path, which file tracing cannot
+  // see. Include them explicitly so a serverless deployment (the public site) ships its recorded demos. They are
+  // already public in the repository.
+  outputFileTracingIncludes: { "/**": ["./evidence/**/*"] },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
