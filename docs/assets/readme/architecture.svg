@@ -1,0 +1,156 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 900" width="1280" height="900" role="img" aria-labelledby="t d">
+  <title id="t">Noxx architecture: one night shift</title>
+  <desc id="d">The workspace and the noxx night-shift driver run on the host Mac. Omega runs four checkpointed stages: triage on the host, then reproduce, repair and verify, each in its own disposable Linux VM with no network card. Tirion runs only in the repair VM and reaches a model only through the host's provider broker. A candidate is built on the host from Git objects, verified in a fresh VM, and checked by the SonarQube Quality Gate. Every stage writes a sealed record, and the Morning Brief goes to a human. Noxx pushes nothing.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#8b8b96"/></marker>
+    <marker id="al" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#c4f879"/></marker>
+    <style>
+      .t{font:600 15px ui-sans-serif,system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;fill:#ededf0}
+      .s{font:12px ui-sans-serif,system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;fill:#9d9daa}
+      .m{font:11px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#9d9daa;letter-spacing:.06em}
+      .k{font:600 11px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#c4f879;letter-spacing:.12em}
+      .b{fill:#17171b;stroke:#34343d;stroke-width:1.2}
+      .bl{fill:#151a0e;stroke:#c4f879;stroke-width:1.2}
+      .ln{stroke:#8b8b96;stroke-width:1.4;fill:none}
+      .ll{stroke:#c4f879;stroke-width:1.4;fill:none}
+    </style>
+  </defs>
+
+  <rect width="1280" height="900" rx="20" fill="#0b0b0d"/>
+  <text x="40" y="52" style="font:700 24px ui-sans-serif,system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:#ededf0">One night shift</text>
+  <text x="40" y="76" class="s">What runs where. Arrows show data flow; the dashed line is the isolation boundary for untrusted code and the agent.</text>
+
+  <!-- Host -->
+  <rect x="280" y="100" width="960" height="680" rx="16" fill="#101013" stroke="#2c2c34" stroke-width="1.4"/>
+  <text x="304" y="124" class="k">YOUR MAC · HOST (TRUSTED CODE ONLY)</text>
+
+  <rect class="b" x="310" y="140" width="210" height="70" rx="10"/>
+  <text x="326" y="168" class="t">Workspace</text>
+  <text x="326" y="190" class="s">web/ on 127.0.0.1 · plan, start,</text>
+  <text x="326" y="204" class="s">cancel, resume, review</text>
+
+  <rect class="b" x="560" y="140" width="220" height="70" rx="10"/>
+  <text x="576" y="168" class="t">noxx night-shift</text>
+  <text x="576" y="190" class="s">queue or label watch · budgets</text>
+  <text x="576" y="204" class="s">the only execution path</text>
+
+  <rect class="bl" x="820" y="140" width="390" height="70" rx="10"/>
+  <text x="836" y="168" class="t">Omega</text>
+  <text x="900" y="168" class="m">noxx-vm-issue-pipeline</text>
+  <text x="836" y="190" class="s">durable workflow: each stage is a checkpointed step;</text>
+  <text x="836" y="204" class="s">a killed run resumes without repeating finished work</text>
+
+  <path class="ln" d="M520 175H556" marker-end="url(#a)"/>
+  <path class="ln" d="M780 175H816" marker-end="url(#a)"/>
+
+  <!-- Omega fan-out to stages -->
+  <path class="ll" d="M1015 210V236M430 236H1120M430 236V256M660 236V256M890 236V256M1120 236V256" stroke-dasharray="0"/>
+
+  <!-- Stages -->
+  <rect class="b" x="330" y="260" width="200" height="78" rx="10"/>
+  <text x="346" y="286" class="k">1 · TRIAGE</text>
+  <text x="346" y="308" class="s">host, deterministic intake;</text>
+  <text x="346" y="324" class="s">locks the reproducer's hash</text>
+
+  <rect class="b" x="560" y="260" width="200" height="78" rx="10"/>
+  <text x="576" y="286" class="k">2 · REPRODUCE</text>
+  <text x="576" y="308" class="s">the reproducer must fail</text>
+  <text x="576" y="324" class="s">on the original commit</text>
+
+  <rect class="b" x="790" y="260" width="200" height="78" rx="10"/>
+  <text x="806" y="286" class="k">3 · REPAIR</text>
+  <text x="806" y="308" class="s">Tirion proposes a patch;</text>
+  <text x="806" y="324" class="s">its claims are kept as untrusted</text>
+
+  <rect class="b" x="1020" y="260" width="200" height="78" rx="10"/>
+  <text x="1036" y="286" class="k">4 · VERIFY</text>
+  <text x="1036" y="308" class="s">same reproducer, existing</text>
+  <text x="1036" y="324" class="s">tests, quality gate</text>
+
+  <path class="ln" d="M530 299H556" marker-end="url(#a)"/>
+  <path class="ln" d="M760 299H786" marker-end="url(#a)"/>
+  <path class="ln" d="M990 299H1016" marker-end="url(#a)"/>
+
+  <!-- VM boundary -->
+  <rect x="545" y="372" width="690" height="186" rx="14" fill="#0d0f0a" stroke="#c4f879" stroke-width="1.6" stroke-dasharray="7 6"/>
+  <text x="565" y="396" class="k">DISPOSABLE LINUX VMs · ONE PER STEP</text>
+  <text x="565" y="414" class="s">no network card · no shared folders · read-only input disk · vsock only · thrown away after use</text>
+
+  <path class="ln" d="M660 338V430" marker-end="url(#a)"/>
+  <path class="ln" d="M890 338V430" marker-end="url(#a)"/>
+  <path class="ln" d="M1120 338V430" marker-end="url(#a)"/>
+
+  <rect class="b" x="560" y="434" width="200" height="104" rx="10"/>
+  <text x="576" y="460" class="t">guest-v4</text>
+  <text x="576" y="482" class="s">runs the reproducer on the</text>
+  <text x="576" y="498" class="s">baseline; no agent binary,</text>
+  <text x="576" y="514" class="s">no model channel</text>
+
+  <rect class="bl" x="790" y="434" width="200" height="104" rx="10"/>
+  <text x="806" y="460" class="t">guest-v5 · Tirion</text>
+  <text x="806" y="482" class="s">signature-verified, pinned</text>
+  <text x="806" y="498" class="s">agent; edits exported as a</text>
+  <text x="806" y="514" class="s">bounded report</text>
+
+  <rect class="b" x="1020" y="434" width="200" height="104" rx="10"/>
+  <text x="1036" y="460" class="t">fresh guest-v4</text>
+  <text x="1036" y="482" class="s">re-hashes every input; runs</text>
+  <text x="1036" y="498" class="s">the unchanged reproducer and</text>
+  <text x="1036" y="514" class="s">the existing tests</text>
+
+  <!-- Host services under the VMs -->
+  <rect class="b" x="310" y="610" width="210" height="96" rx="10"/>
+  <text x="326" y="636" class="t">RunStore</text>
+  <text x="326" y="658" class="s">one sealed, hash-chained</text>
+  <text x="326" y="674" class="s">record per stage; pinned</text>
+  <text x="326" y="690" class="s">spec and request budget</text>
+
+  <rect class="b" x="560" y="610" width="200" height="96" rx="10"/>
+  <text x="576" y="636" class="t">Candidate</text>
+  <text x="576" y="658" class="s">built on the host from Git</text>
+  <text x="576" y="674" class="s">objects; path policy and</text>
+  <text x="576" y="690" class="s">test integrity enforced</text>
+
+  <rect class="bl" x="790" y="610" width="200" height="96" rx="10"/>
+  <text x="806" y="636" class="t">Provider broker</text>
+  <text x="806" y="658" class="s">one HTTPS host, body allow-</text>
+  <text x="806" y="674" class="s">list, pinned model, budgets;</text>
+  <text x="806" y="690" class="s">the key never enters a VM</text>
+
+  <rect class="b" x="1020" y="610" width="200" height="96" rx="10"/>
+  <text x="1036" y="636" class="t">SonarQube gate</text>
+  <text x="1036" y="658" class="s">scans the exact candidate</text>
+  <text x="1036" y="674" class="s">commit; bound to that</text>
+  <text x="1036" y="690" class="s">analysis, no fallback</text>
+
+  <!-- Flows -->
+  <path class="ll" d="M890 538V606" marker-start="url(#al)" marker-end="url(#al)"/>
+  <text x="898" y="578" class="m">vsock</text>
+  <path class="ln" d="M840 538V560H660V606" marker-end="url(#a)"/>
+  <text x="668" y="582" class="m">edits</text>
+  <path class="ln" d="M700 706V724H1005V500H1016" marker-end="url(#a)"/>
+  <path class="ln" d="M1005 658H1016" marker-end="url(#a)"/>
+  <text x="712" y="740" class="m">candidate commit</text>
+  <text x="330" y="766" class="s">Every stage writes a sealed record; a resumed run cannot change its inputs.</text>
+
+  <!-- Outside the host -->
+  <text x="40" y="124" class="k" style="fill:#9d9daa">OUTSIDE</text>
+  <rect class="b" x="40" y="260" width="200" height="78" rx="10"/>
+  <text x="56" y="286" class="t">GitHub</text>
+  <text x="56" y="308" class="s">public repository and issues;</text>
+  <text x="56" y="324" class="s">read-only, through gh</text>
+  <path class="ln" d="M240 299H326" marker-end="url(#a)"/>
+
+  <rect class="bl" x="40" y="610" width="200" height="96" rx="10"/>
+  <text x="56" y="636" class="t">Morning Brief</text>
+  <text x="56" y="658" class="s">an engineering handover for</text>
+  <text x="56" y="674" class="s">a human to review. Noxx</text>
+  <text x="56" y="690" class="s">pushes nothing.</text>
+  <path class="ll" d="M306 658H244" marker-end="url(#al)"/>
+
+  <rect class="b" x="790" y="812" width="200" height="66" rx="10"/>
+  <text x="806" y="838" class="t">Model provider</text>
+  <text x="806" y="860" class="s">Gemini or OpenRouter, free tier</text>
+  <path class="ln" d="M890 706V808" marker-end="url(#a)"/>
+  <text x="898" y="796" class="m">HTTPS</text>
+</svg>
