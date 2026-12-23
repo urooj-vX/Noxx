@@ -84,18 +84,7 @@ claims hackathon compliance: the official rules have not been confirmed by the o
 
 ## Evidence index
 
-All bundles are in `web/evidence/`. Each holds the run's own `events.jsonl`, its morning report and a manifest of
-SHA-256 hashes.
-
-| Bundle | Repository and issue | Provider | Real inference | Recorded outcome | What it demonstrates |
-|---|---|---|---|---|---|
-| `semver-real-repair` (also `runs/six-hour-watch-20261222`) | public fork `urooj-vX/python-semanticversion`, issue #1, which mirrors upstream #161 | Gemini free tier (`gemini-helium`) | **yes** | reproduced and fixed: candidate `4542d0b`; unchanged reproducer, existing tests and local SonarQube gate pass in a fresh VM | six hours unattended; a real model's repair, verified independently; the featured tour and engineering Morning Brief |
-| `semver-161-real-issue` | real public issue `rbarrois/python-semanticversion#161` | disabled | no | reproduced only: repair not attempted, no provider configured | real GitHub ingestion and reproduction in a disposable VM, with an honest outcome |
-| `inventory-fixed-gate-ok` | local fixture repository, issue 7 | fixture | no | reproduced and fixed: unchanged reproducer and existing tests pass in a fresh guest, local SonarQube gate OK | the full pipeline and its verification gates, with a deterministic fixture repair |
-| `inventory-crash-recovery` | local fixture repository, issue 7 | fixture | no | reproduced and fixed after a deliberate SIGKILL of the driver during repair, then resume and a recorded replay authorization | crash recovery from checkpoints; the killed driver has no end record |
-| `inventory-watch-mode` | local fixture feed, issue 7 | fixture | no | reproduced only: the repair attempt was interrupted and is waiting for a replay authorization | label-watch mode, idle periods and an attempt that needs an operator decision |
-
-To summarize any bundle from its own records: `python3 -I -B scripts/noxx_run_timeline.py web/evidence/<bundle>`.
+The evidence index, with every recorded run and what it demonstrates, is in [EVIDENCE.md](EVIDENCE.md).
 
 ## Demo video script
 

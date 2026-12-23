@@ -17,7 +17,9 @@ Whether the project meets a rule is for the organizers to decide; this document 
 | Pull-the-plug test (deterministic fixture, labelled) | <https://noxx-ashen.vercel.app/demo/r/inventory-crash-recovery/replay> |
 | SonarQube Cloud project (gate passing on `main`) | <https://sonarcloud.io/project/overview?id=urooj-vX_Noxx> |
 | Install and run on a Mac | <https://github.com/urooj-vX/Noxx/blob/main/docs/GETTING_STARTED.md> |
-| Limitations and evidence index | <https://github.com/urooj-vX/Noxx/blob/main/docs/RELEASE.md> |
+| Evidence index (real and fixture runs) | <https://github.com/urooj-vX/Noxx/blob/main/docs/EVIDENCE.md> |
+| How the four agents work | <https://github.com/urooj-vX/Noxx/blob/main/docs/AGENTS.md> |
+| Known limitations | <https://github.com/urooj-vX/Noxx/blob/main/docs/RELEASE.md#known-limitations> |
 
 The public site cannot start, cancel or control anything. Its execution routes answer 404. It serves only the recorded
 runs committed under `web/evidence/`.

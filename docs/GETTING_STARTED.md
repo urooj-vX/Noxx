@@ -3,7 +3,8 @@
 This guide takes you from a fresh checkout to a real overnight run on a public GitHub issue, and then to its
 Morning Brief. Everything runs on your own Mac. There is no Noxx cloud service and no account to create.
 
-> Noxx is a development prototype. Read the [Status](../README.md#status) section before pointing it at a
+> Noxx is a development prototype. Read [Implementation status](ARCHITECTURE.md#implementation-status) and the
+> [known limitations](RELEASE.md#known-limitations) before pointing it at a
 > repository you care about.
 
 ## What you get
@@ -50,8 +51,8 @@ scripts/noxx-setup --vm
 `--vm` downloads signature-verified Alpine packages and the Tirion release, builds the VM launcher and two
 guest images into `~/.noxx-dev/vm`, and checks each hash against the pins in `src/noxx/vm/`. It needs the
 Xcode Command Line Tools and about 500 MB. A launcher or image that already exists is verified, never
-replaced. If the launcher's hash differs (a different Swift toolchain), the runtime refuses it; see the
-README, "Build the disposable-VM backend".
+replaced. If the launcher's hash differs (a different Swift toolchain), the runtime refuses it; see
+[DEVELOPMENT.md](DEVELOPMENT.md#5-optional-build-the-disposable-vm-backend).
 
 ## 2. Start the workspace
 
