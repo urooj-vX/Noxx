@@ -1,0 +1,48 @@
+name: Bug report
+description: Something in Noxx does not work as documented.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Security vulnerabilities do not belong here**: see SECURITY.md.
+        Remove tokens, keys and local paths from anything you paste.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Setup (scripts/noxx-setup, VM images)
+        - Night-shift runtime (noxx night-shift, Omega, VMs)
+        - Verification or the SonarQube gate
+        - Local workspace (127.0.0.1)
+        - Public site (noxx-ashen.vercel.app)
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. scripts/noxx-start
+        2. ...
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or run records
+      description: For example `night-shift.log` or `events.jsonl` excerpts, after removing secrets and paths.
+      render: text
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      placeholder: "Noxx commit, macOS version, Mac model (Apple silicon?), Python and Node versions"

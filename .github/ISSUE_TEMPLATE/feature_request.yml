@@ -1,0 +1,25 @@
+name: Feature request
+description: Propose a change to what Noxx does. Please agree the design here before writing code.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What should Noxx do instead?
+    validations:
+      required: true
+  - type: textarea
+    id: boundaries
+    attributes:
+      label: Effect on isolation and verification
+      description: |
+        Does this run anything new on the host, add a path to a model or the network, change a verification gate,
+        or publish anything? If so, explain why that is safe. CONTRIBUTING.md lists the rules that do not change.
