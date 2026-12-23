@@ -1,267 +1,265 @@
-# Noxx
+<div align="center">
 
-**Noxx** is an overnight GitHub issue triage, reproduction, repair and verification runner, written in Python.
-It started as a Night Shift hackathon project.
+<img src="docs/assets/readme/logo.png" alt="Noxx logo" width="88" height="88" />
 
-> **Status: development prototype, not production-ready.** Untrusted repository code is meant to run only
-> inside disposable Linux VMs. The VM backend exists and is tested on a developer Mac. Since Phase 6 the
-> signature-verified Linux Tirion runs inside the VM and reaches a model only through a restricted host
-> broker. One real-model repair has been made and verified (Gemini free tier, 2026-12-22; see
-> [docs/RELEASE.md](docs/RELEASE.md)). The dedicated service account is not installed and no independent
-> security review has been done. See [Status](#status) and
-> [docs/security/PHASE_5_EXTERNAL_REVIEW_GUIDE.md](docs/security/PHASE_5_EXTERNAL_REVIEW_GUIDE.md).
+# NOXX
 
-For each open issue in a target repository, Noxx runs a durable four-role workflow and records exactly one outcome:
+### Your code has a night shift.
 
-- **`reproduced and fixed`**: only when every verification gate passes
-- **`reproduced only`**: reproduced on the baseline, but repair or verification failed within the retry limit
-- **`couldn't reproduce`**: not actionable, or did not fail on the baseline
+Noxx turns reproducible GitHub issues into independently verified repair candidates while you're away.
 
-Noxx never merges. The `night-shift` runner publishes nothing: no push, no comment, no pull request. Each
-candidate change is listed in the Morning Brief for a human to review.
+[![CI](https://github.com/urooj-vX/Noxx/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/urooj-vX/Noxx/actions/workflows/ci.yml)
+[![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=urooj-vX_Noxx&metric=alert_status)](https://sonarcloud.io/project/overview?id=urooj-vX_Noxx)
+[![License: MIT](https://img.shields.io/badge/license-MIT-c4f879?style=flat)](LICENSE)
+[![Platform: macOS on Apple silicon](https://img.shields.io/badge/platform-macOS%20%C2%B7%20Apple%20silicon-17171b?style=flat&logo=apple&logoColor=white)](docs/GETTING_STARTED.md#requirements)
 
-**Quick start** (Apple-silicon Mac): `scripts/noxx-setup`, then `scripts/noxx-start`, and open
-<http://127.0.0.1:4400>. See [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md).
+[**Live demo**](https://noxx-ashen.vercel.app) &nbsp;·&nbsp;
+[Guided tour](https://noxx-ashen.vercel.app/tour) &nbsp;·&nbsp;
+[Installation](#quick-start) &nbsp;·&nbsp;
+[Architecture](docs/ARCHITECTURE.md) &nbsp;·&nbsp;
+[Evidence](docs/EVIDENCE.md) &nbsp;·&nbsp;
+[Documentation](docs/README.md)
 
-**Public site (read-only):** <https://noxx-ashen.vercel.app>. It has a guided tour of the real six-hour repair and its Morning Brief.
+<br />
 
-**Evidence:** the six-hour unattended run log is in [`runs/`](runs/README.md). Recorded runs, real and
-fixture, are labelled in `web/evidence/` and on the public read-only site. See
-[docs/RELEASE.md](docs/RELEASE.md) for the evidence index and known limitations.
+<a href="https://noxx-ashen.vercel.app/demo/r/semver-real-repair"><img src="docs/assets/readme/hero.png" alt="Noxx Mission Control for the real six-hour run: defect reproduced, fix verified, with the four stages (triage, reproduce, repair, verify) and the activity log" width="100%" /></a>
 
----
+<sub>Mission Control for the real six-hour run of 22 December 2026, captured from the public site.</sub>
 
-## Status
+</div>
 
-| Area | State |
+<br />
+
+## Noxx in 60 seconds
+
+- **What it is:** a local runtime that works through GitHub issues overnight, on your own Mac.
+- **What it does:** for each issue that comes with a failing test, four roles run in order. **Triage** checks the
+  issue is actionable. **Reproduce** confirms the bug on the original code. **Repair** lets the Tirion coding agent
+  propose a fix inside a disposable VM. **Verify** proves the fix in a fresh VM.
+- **Why you can trust the result:** the original failing test is locked by hash, must fail first, and must then
+  pass unchanged on the candidate. The existing tests and a SonarQube Quality Gate must pass too. The model never
+  judges its own work.
+- **What you get:** a Morning Brief, an engineering handover listing each verified candidate for you to review.
+  Noxx pushes nothing.
+- **Proof it works:** a [six-hour unattended run](runs/README.md) on 22 December 2026, in which a free Gemini model
+  repaired a real issue and Noxx verified the fix.
+- **Try it:** take the [guided tour](https://noxx-ashen.vercel.app/tour) in a browser, or [install it](#quick-start)
+  on an Apple-silicon Mac.
+
+## Why Noxx exists
+
+Every maintainer has a backlog of small, well-understood bugs that nobody has time for. Coding agents can attempt
+them, but an agent's "fixed it" is a claim, not a result. Checking that claim means reproducing the bug, reading
+the change and re-running the tests, which costs about as much as fixing it yourself. Running an agent unattended
+on your own machine also hands it your shell, your files and your keys.
+
+Noxx makes the claim checkable and the run safe. It only works on issues that come with a failing test. It runs the
+agent in a VM that is destroyed afterwards, and accepts a change only when that same test, untouched, passes on it
+in a second, fresh VM. You come back to a short list of verified candidates and the evidence for each, and decide
+what ships.
+
+## How Noxx works
+
+| | Role | Runs in | What it decides |
+|---|---|---|---|
+| **1** | **Triage** | host, deterministic | Is the issue actionable? Its failing test is locked by SHA-256. |
+| **2** | **Reproduce** | disposable VM | Does the test fail on the original code, for the expected reason? |
+| **3** | **Repair** | disposable VM with **Tirion** | What change might fix it? The model is reached only through a restricted broker. |
+| **4** | **Verify** | fresh disposable VM + **SonarQube** | Does the unchanged test pass on that exact change, with the existing tests and the quality gate? |
+
+<p align="center"><img src="docs/assets/readme/architecture.svg" alt="Architecture: the workspace and noxx night-shift on the host; Omega runs four checkpointed stages; reproduce, repair and verify run in disposable VMs with no network; Tirion reaches a model only through the host's provider broker; the SonarQube gate checks the exact candidate; the Morning Brief goes to a human" width="100%" /></p>
+
+**Omega** is the workflow engine. Its workflow, `noxx-vm-issue-pipeline`, runs each role as a durable,
+checkpointed step. Every role also writes one sealed, hash-chained record to the run's store. If the Mac
+restarts or the driver is killed, running the same command again resumes from the last checkpoint without
+repeating finished work. A repair attempt that was cut off mid-flight is replayed only after you authorize it.
+
+Each issue ends in exactly one outcome: **reproduced and fixed**, **reproduced only** or **couldn't reproduce**.
+More: [the four roles](docs/AGENTS.md) · [verification](docs/VERIFICATION.md) · [architecture](docs/ARCHITECTURE.md).
+
+## Features
+
+### Overnight issue processing
+
+Point Noxx at specific issues, or at a label to watch for the whole shift (1 to 12 hours). It polls GitHub
+read-only, works on each issue that has a failing test, and stays within the request, attempt and time budgets you
+set.
+
+### Isolated execution
+
+Repository code and the agent run only in disposable Linux VMs, on Apple's Virtualization framework. They have
+no network card and no shared folders, receive a read-only input disk, and talk to the host over listed vsock ports.
+The VM launcher, the guest images and the Tirion release are pinned by hash. Your model key never enters a VM.
+
+### Evidence-backed verification
+
+The Proof Engine shows each link of the chain: the test failed on the original code, was not modified, and passed
+on the candidate in a fresh VM, while the existing tests and the quality gate passed. Every step cites the sealed
+record it comes from.
+
+<img src="docs/assets/readme/proof-engine.png" alt="Proof Engine: original defect reproduced (exit 1), the same locked reproducer, and exit 0 on the candidate, with 8 of 8 proof steps verified" width="100%" />
+
+### Crash recovery and replay
+
+Execution Replay plays back a run from its own event log, interruptions included. The capture below is the
+pull-the-plug test. The driver was killed with SIGKILL mid-repair, an operator authorized a replay, and the run
+finished from its checkpoints. *That run uses a deterministic fixture instead of a model, and is labelled as one.*
+
+<img src="docs/assets/readme/execution-replay.png" alt="Execution Replay of the inventory-crash-recovery fixture run: interrupted once and recovered from saved checkpoints, with the timeline of driver, Omega, checkpoints, repair attempts and recovery" width="100%" />
+
+### Mission Control
+
+One screen for a run: each issue's four stages with their sealed checkpoints, the proof chain, the activity log,
+and anything that needs you.
+
+<img src="docs/assets/readme/mission-control.png" alt="Mission Control execution panel: triage, reproduce, repair and verify cards with checkpoint hashes and timings, the proof chain 8 of 8, and the key-events log" width="100%" />
+
+### Morning Brief
+
+An engineering handover, not a dashboard. It has an executive summary, an issue-by-issue analysis, the
+verification evidence, operations data and a recommended next action. You can copy it as Markdown, download it,
+print it, or open the runtime's own report.
+
+<img src="docs/assets/readme/morning-brief.png" alt="The Morning Brief for the real run: 1 issue investigated, 1 verified repair, recommended next action to review candidate 4542d0b, and the executive summary" width="100%" />
+
+## Quick start
+
+> [!NOTE]
+> The public website shows recorded runs only, and cannot execute anything. Runs happen on your own Mac.
+
+### 1. Explore without installing
+
+Take the [guided tour](https://noxx-ashen.vercel.app/tour): six short chapters through the real repair, from the
+GitHub issue to the handover. No account, key or setup is needed.
+
+<a href="https://noxx-ashen.vercel.app/tour"><img src="docs/assets/readme/demo.gif" alt="The guided tour stepping through its six chapters: overnight, the issue, reproduce, repair, verify and handover" width="100%" /></a>
+
+### 2. Install on an Apple-silicon Mac
+
+**Requirements:**
+- an Apple-silicon Mac with macOS 12 or later (only macOS 15 has been tested), and about 2 GB of free disk;
+- Python 3.11+, Node.js 22.18+, git and the Xcode Command Line Tools;
+- the GitHub CLI, signed in;
+- GnuPG, to verify the Tirion release.
+
+```bash
+git clone https://github.com/urooj-vX/Noxx.git
+cd Noxx
+scripts/noxx-setup          # .venv, Noxx, the Omega workflow and the workspace; safe to re-run
+brew install gnupg
+scripts/noxx-setup --vm     # disposable-VM backend: signed Alpine packages, Tirion, launcher, two guest images
+gh auth login               # Noxx only reads public repositories and issues
+```
+
+Neither step needs administrator rights, and neither reads credentials. Every image and binary is checked against
+the hashes pinned in `src/noxx/vm/`.
+
+**Optional: a free model key.** Without one, Noxx still reproduces and verifies, and reports "repair not
+attempted". For Gemini, use a key from a Google project with **no billing account**:
+
+```bash
+mkdir -p -m 700 ~/.noxx-secrets && (umask 077; read -rs K; printf '%s\n' "$K" > ~/.noxx-secrets/gemini.key) && chmod 600 ~/.noxx-secrets/gemini.key
+```
+
+OpenRouter's `:free` models use `~/.noxx-secrets/openrouter.key` in the same way.
+
+### 3. Start the workspace
+
+```bash
+scripts/noxx-start          # then open http://127.0.0.1:4400
+```
+
+The workspace listens on loopback only. Its **Setup** page checks each step live on your Mac and shows what is
+still missing.
+
+### 4. Connect a repository, pick issues, set limits, start
+
+**New shift** is a four-step wizard:
+1. **Repository.** Pick a connected repository or paste a public GitHub URL. Noxx pins the default branch's
+   current commit.
+2. **Issues.** Issues that come with a failing test are listed as *ready*. Alternatively, watch a label for the
+   whole shift. To make an issue ready, add a reproducer harness
+   ([how](docs/GETTING_STARTED.md#making-an-issue-eligible)). `rbarrois/python-semanticversion` #161 works out of
+   the box.
+3. **Model and limits.** Choose No model, Gemini or OpenRouter (free tiers only), the run length, requests per
+   issue, repair attempts and minutes per attempt. The page states the most the shift can spend.
+4. **Review and start.** The runtime validates the plan. Type its name to confirm.
+
+<img src="docs/assets/readme/onboarding.png" alt="The New shift wizard, step 2 of 4: python-semanticversion issue #161 is ready to work on, with its failing test" width="100%" />
+
+### 5. Read the Morning Brief
+
+Close the browser if you like; the run keeps going. When it ends, open the Morning Brief from the Overview, and
+review each verified candidate with the `git show` command it gives you.
+
+Everything the workspace does is also available from the command line (`.venv/bin/noxx night-shift run|status|cancel|report`).
+See [Getting started](docs/GETTING_STARTED.md) and [Development](docs/DEVELOPMENT.md).
+
+## Verified results
+
+On **22 December 2026**, Noxx ran unattended for **six hours** (04:06:35Z to 10:06:36Z), watching a public
+repository for labelled issues.
+
+| | |
 |---|---|
-| Orchestrator: triage, reproduce, repair and verify roles; durable SQLite state with crash recovery; Omega workflow; morning report | **Implemented and tested** (unit and integration tests with fakes; no live GitHub or Sonar in the test suite) |
-| Host hardening: Seatbelt sandbox with single-process containment; credential isolation (owner-only token files); path policy and bounded artifact import; test-oracle integrity; immutable verification manifest bound to commit and push; PR provenance and lock-protected publication; bounded parsers for tool output | **Implemented and tested**, including adversarial regression suites |
-| Tirion on the host | **Refused by design** (`TIRION_UNAVAILABLE_ON_HOST`). `[tirion] host_execution` defaults to `"refuse"`; `"test-double"` exists only for in-process tests and cannot be loaded from `noxx.toml` |
-| Disposable VM backend (`src/noxx/vm/`, `vm/`): Virtualization.framework launcher, pinned Alpine guest, peer-checked result broker, ledger recovery, strict VM admission control | **Implemented and tested on real VMs** (Apple silicon, developer account). Boundary, broker, lifecycle and supply-chain attacks are scripted under `scripts/` |
-| Real Tirion in the VM (Phase 6): signature-verified Tirion v0.5.0.983 in the pinned guest-v5 image; guest loopback relay; restricted host provider broker (one HTTPS host, one Chat Completions path, strict body allowlist, pinned `:free` model, request/token/daily budgets, owner-only key file); `TirionPipeline` (repair in guest-v5, verification in guest-v4) | **Implemented; one real-model repair verified.** On 2026-12-22 `gemini-helium` (Gemini free tier, $0) repaired a mirror of `rbarrois/python-semanticversion#161` in 12 requests. The unchanged reproducer and the existing tests passed in a fresh VM, and the local SonarQube gate was OK for the exact candidate. OpenRouter's free models answered every request with HTTP 429. Otherwise tested with a fake provider |
-| Mock LLM broker, guest repair adapter, mock end-to-end pipeline | **Mock-only.** A deterministic model, no external service, no credentials. It demonstrates the protocol and the rule that verification stays authoritative; it is **not** autonomous repair |
-| `noxx-vmd` service daemon and the `_noxxvm` launchd deployment (`deploy/macos/`) | **Implemented; deployment prepared but not installed.** Tested only in same-user development mode, which is not equivalent to the intended deployment |
-| `noxx night-shift`: Omega-orchestrated queue and label-watch runs on GitHub issues, every stage in a disposable VM; cancel, replay authorization, crash resume, Morning Brief | **Implemented.** Runs executed on real VMs with no model, with the deterministic fixture provider, and with Gemini (one verified repair). A six-hour unattended watch run completed on 2026-12-22 (log in [`runs/`](runs/README.md)). The legacy host pipeline commands are disabled |
-| Local workspace (`web/`): overview, step-by-step setup checks, a four-step New shift wizard (repository, issues, model and limits, review and start), cancel, authorize a replay, resume, Mission Control and the engineering Morning Brief; plus a guided tour of a real recorded repair | **Implemented; tested end to end in a browser against real runs** (see [docs/CONTROL.md](docs/CONTROL.md)). Local only; not independently reviewed |
-| Recorded demo (`/demo`) | **Read-only** replays of exported runs, with their hashes |
+| Issue | [`urooj-vX/python-semanticversion#1`](https://github.com/urooj-vX/python-semanticversion/issues/1), a mirror of upstream [`rbarrois/python-semanticversion#161`](https://github.com/rbarrois/python-semanticversion/issues/161) (`Version()` accepts non-ASCII digits) |
+| Model | `gemini-helium`, Google Gemini free tier; **real inference**; 12 of 18 budgeted requests |
+| Outcome | **Reproduced and fixed.** Candidate `4542d0b` changes `semantic_version/base.py` |
+| Verification | The unchanged reproducer and the existing tests passed in a fresh VM, and the local SonarQube Quality Gate was OK for that exact candidate |
+| Activity | 72 GitHub polls with none failed; 6 min 28 s of active work |
+| Reported cost | **$0.00**: free tier, no billing account |
+| Published | Nothing. The candidate waits for human review. |
 
-**Outstanding production security requirements:**
-1. Install and verify the `_noxxvm` service account and LaunchDaemon on a disposable machine.
-2. Get an independent security review (use the external review guide).
-3. Repeat real-provider repairs beyond the first one. Free tiers allow about one repair a day.
-4. Route `night-shift`'s VMs through the `noxx-vmd` service instead of same-user development mode.
-5. Make the launcher build reproducible, or decide on a binary pinning policy.
+**Evidence:** [run log in `runs/`](runs/six-hour-watch-20261222/) ·
+[the runtime's morning report](runs/six-hour-watch-20261222/morning-report.md) ·
+[Morning Brief](https://noxx-ashen.vercel.app/demo/r/semver-real-repair/brief) ·
+[proof chain](https://noxx-ashen.vercel.app/demo/r/semver-real-repair/proof/1) ·
+[narrative](docs/SIX_HOUR_RUN.md). Rebuild the summary from the records yourself with
+`python3 -I -B scripts/noxx_run_timeline.py runs/six-hour-watch-20261222`.
 
----
+This is Noxx's **only** real-model repair so far. The other recorded runs on the public site use a deterministic
+fixture instead of a model, and are labelled that way. [Every recorded run](docs/EVIDENCE.md#every-recorded-run).
 
-## Architecture
+## Built with Tirion, Omega and SonarQube
 
-1. **Triage (`noxx.roles.triage`).** Checks actionability, finds suspected files and reproduction hints.
-2. **Reproduction (`noxx.roles.reproduce`).** Writes a standalone reproducer outside the writable worktree, locks it, records its SHA-256, and requires it to **fail on the baseline**. Inputs are taken from Git blobs, and test integrity is checked.
-3. **Repair (`noxx.roles.repair`).** Runs the repair agent up to `max_repair_attempts`, gated by path policy and isolated verification. While Tirion is refused on the host, repair cannot succeed on a live run.
-4. **Verification (`noxx.roles.verify`, `noxx.roles.isolated_gates`).** Re-checks every gate from Git blobs: the reproducer failed on the baseline and is byte-identical; it passes after the patch; the existing tests pass; the SonarQube Quality Gate passes, scoped to the analysis, with no project-level fallback. Only then does the publisher commit, push and open a draft PR, under an immutable verification manifest.
+| Tool | Its job in Noxx |
+|---|---|
+| **Tirion** | The coding agent that attempts each repair. A signature-verified, hash-pinned release runs only inside the repair VM, and never on the host. |
+| **Omega** | The durable workflow engine. `noxx-vm-issue-pipeline` runs the four roles as checkpointed steps, so runs survive crashes and restarts. |
+| **SonarQube** | It gates every candidate change: an analysis of exactly that commit must pass. SonarQube Cloud also gates Noxx's own code in CI, and [its quality gate passes on `main`](https://sonarcloud.io/project/overview?id=urooj-vX_Noxx). |
 
-**Orchestration and durability.** `noxx.omega_runtime`, `noxx.state` and `omega/` (Omega workflow and manifest). Per-issue checkpoints, an idempotent side-effect journal and bounded publication leases live in SQLite (WAL). Interrupted runs resume without repeating stages or duplicating PRs.
+## Status and limitations
 
-**Disposable VM backend.** `noxx-vmctl` is ad-hoc signed and carries only the virtualization entitlement. The guest gets:
-- a read-only input disk;
-- entropy;
-- an output-only console;
-- guest-to-host vsock on listed single-use ports.
+Noxx is a **working prototype, not production-ready**. It runs on Apple-silicon Macs only.
+- It has made one real-model repair. Free tiers allow about one a day.
+- The VM tests run on a developer Mac, because hosted CI cannot start nested VMs.
+- The dedicated service account is prepared but not installed.
+- No independent security review has been done.
 
-There is **no NIC, no shared folder, no USB and no GPU**. `VmSupervisor` checks the launcher and image hashes against `src/noxx/vm/pins.json`, binds results to the job's step order, and accepts only the launcher process as the broker peer. It reclaims orphaned VMs safely, and `Admission` holds a strict cross-process limit (default 1 VM). `noxx-vmd` exposes the supervisor over one Unix socket, with a peer-UID allow-list, for the dedicated service account.
+All of this is detailed in the [known limitations](docs/RELEASE.md#known-limitations) and the
+[implementation status](docs/ARCHITECTURE.md#implementation-status).
 
----
+## Documentation
 
-## Project layout
+| | |
+|---|---|
+| [Getting started](docs/GETTING_STARTED.md) | Install, first night shift, making an issue eligible, troubleshooting |
+| [The four roles](docs/AGENTS.md) | What each role does, where it runs and where it is implemented |
+| [Verification](docs/VERIFICATION.md) | The gates, and what they do and do not prove |
+| [Architecture](docs/ARCHITECTURE.md) | Execution boundaries, components, status and repository layout |
+| [Evidence](docs/EVIDENCE.md) | Every recorded run, real or fixture, and how to check it |
+| [Development](docs/DEVELOPMENT.md) | Manual setup, commands, tests and security harnesses |
+| [FAQ](docs/FAQ.md) | Short answers |
+| [All documentation](docs/README.md) | Control API, deployment, security reviews, release notes and the hackathon submission |
 
-```text
-Noxx/
-├── pyproject.toml, noxx.toml.example, .env.example
-├── omega/                         # Omega workflow (TypeScript) and manifest; build with npm ci + npm run build
-├── src/noxx/
-│   ├── cli.py, pipeline.py, stage_cli.py, omega_runtime.py, state.py, report.py, models.py, config.py
-│   ├── sandbox.py, containment.py, credentials.py      # host isolation and credential sourcing
-│   ├── git_ops.py, path_policy.py, artifact_reader.py  # Git operations, path policy, bounded import
-│   ├── test_integrity.py, oracle_integrity.py, oracle_harness.py, reproducer_guard.py
-│   ├── publication.py, publisher.py, publication_errors.py, github_client.py
-│   ├── bounded_parsers.py, sonarqube.py, tirion_runner.py, logging_utils.py
-│   ├── roles/                     # triage, reproduce, repair, verify, isolated_gates
-│   └── vm/                        # supervisor, admission, llm_broker (mock), mock_pipeline, service, backend, pins.json
-├── vm/
-│   ├── vmctl.swift, vmctl.entitlements   # VM launcher source
-│   ├── guest/                     # init, agent.py, probe.py, llm_adapter.py (mock adapter)
-│   └── service/noxx-vmd           # production launcher for the service (root-owned install only)
-├── deploy/macos/                  # _noxxvm launchd deployment kit (prepared, not installed)
-├── scripts/                       # image fetch/build, acceptance harnesses, attack scripts, regression runner
-├── docs/security/                 # external security review guide
-└── tests/                         # [U] unit/mocked and [B] real-VM tests
-```
+## Contributing
 
----
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the checks to run and the boundaries a change
+must keep. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-## Setup
+## Security
 
-### 1. Prerequisites
-
-- Python 3.11+ (developed and tested on 3.12)
-- Node.js `>= 22.18.0` and npm. These are **required for the test suite**, because the Omega integration tests run the compiled workflow.
-- `git`
-- For live runs only: an authenticated GitHub CLI (`gh auth login`), plus `sonar-scanner` and a Sonar token
-- For the VM backend only: an Apple-silicon Mac and the Xcode Command Line Tools (`swiftc`, `codesign`)
-
-### 2. Install Noxx
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e ".[dev]"
-```
-
-### 3. Build the Omega workflow (required before running the tests)
-
-The build is reproducible from the committed `omega/package-lock.json`. No install scripts run, and
-`omega/dist/` and `omega/node_modules/` are never committed.
-
-```bash
-cd omega
-npm ci --ignore-scripts
-npm run typecheck
-npm run build        # writes omega/dist/workflow.js
-cd ..
-```
-
-### 4. Configure
-
-```bash
-cp noxx.toml.example noxx.toml     # local only: noxx.toml is gitignored and must never be committed
-cp .env.example .env               # likewise gitignored
-```
-
-Prefer owner-only token files (`chmod 600`), referenced with `token_file` in `noxx.toml`, over
-environment variables. Tokens are read at the moment of use and handed only to the trusted child process
-that needs them.
-
-### 5. (Optional) Build the disposable-VM backend
-
-`scripts/noxx-setup --vm` runs all of these steps (guest-v4 and the Tirion guest-v5) and checks every hash against the
-pins; it verifies, and never replaces, a launcher or image that already exists. The individual commands are below
-(the same as the review guide §3.1). Use the project's interpreter (`.venv/bin/python`, Python 3.11+): the
-macOS system `python3` is 3.9 and cannot run `vm_fetch_tirion.py`. Artifacts go to `$NOXX_VM_DIR`, default
-`~/.noxx-dev/vm`, mode 0700, and are never committed. The image hashes must match `src/noxx/vm/pins.json`.
-
-```bash
-export NOXX_VM_DIR=$HOME/.noxx-dev/vm; mkdir -p -m 700 $NOXX_VM_DIR/bin $NOXX_VM_DIR/images
-xcrun swiftc -O -swift-version 5 vm/vmctl.swift -o $NOXX_VM_DIR/bin/noxx-vmctl
-codesign -f -s - --entitlements vm/vmctl.entitlements $NOXX_VM_DIR/bin/noxx-vmctl
-.venv/bin/python -I scripts/vm_fetch_alpine.py $NOXX_VM_DIR/images/alpine-3.25          # signed Alpine packages
-.venv/bin/python -I scripts/vm_build_image.py $NOXX_VM_DIR/images/alpine-3.25 $NOXX_VM_DIR/images/guest-v4
-```
-
-The pinned launcher reproduces bit for bit with Apple Swift 6.1.2, and the guest images reproduce from the
-signed Alpine packages (checked 2026-12-22). A Swift build is not bit-reproducible across toolchains. If your launcher hash differs from `pins.json`,
-the supervisor refuses it. Review the source and decide deliberately whether to pin your own build.
-
-### 6. (Optional) Start a local Omega server
-
-`omega serve` requires `OMEGA_SERVE_TOKEN` (or `--token-file`). Noxx reads `OMEGA_TOKEN` (`[omega].token_env`).
-Use the same ephemeral local token for both. `workflow.ts` detects the repository root and `.venv/bin/python`
-unless `NOXX_ROOT` / `NOXX_PYTHON` are set.
-
-```bash
-cd omega
-export OMEGA_SERVE_TOKEN="replace-with-local-bearer-token"
-export OMEGA_TOKEN="$OMEGA_SERVE_TOKEN"
-npm run serve
-```
-
-Then set `enabled = true` under `[omega]` in `noxx.toml`.
-
----
-
-## Local workspace
-
-`scripts/noxx-start` serves the workspace on `127.0.0.1:4400` with execution control on. It opens on an overview that
-leads to setup, a new shift or the latest report. It is a front end to
-the commands below: it composes and validates plans, and calls `noxx night-shift`. It has no orchestrator of
-its own. The public website and the recorded demo (`scripts/noxx-start --demo`, or a static deployment of
-`web/`) cannot execute anything. See [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) and
-[docs/CONTROL.md](docs/CONTROL.md).
-
-## Run commands
-
-There is one execution path: **`noxx night-shift`**. Real Omega (`omega serve`, the `noxx-vm-issue-pipeline`
-workflow) orchestrates triage, reproduce, repair and verify. Every stage that runs repository code or Tirion
-runs in a disposable VM.
-
-```bash
-noxx night-shift run    --plan PLAN.json --state-dir DIR   # start; re-run the same command after any crash
-noxx night-shift status --state-dir DIR
-noxx night-shift authorize-replay --state-dir DIR --issue N --attempt K --by NAME --reason TEXT
-noxx night-shift report --state-dir DIR                    # DIR/morning-report.md and .json
-```
-
-`run` is idempotent. It re-attaches to the same Omega store and continues interrupted runs. It never repeats
-finished stages. It never replays a repair attempt whose outcome is uncertain unless that replay has been
-authorized. The timestamped log is `DIR/night-shift.log` (also `DIR/events.jsonl`).
-
-For a worked plan, see `examples/night-shift/semver-161/plan.example.json`: a real GitHub issue with an
-operator-written reproducer and `provider.mode = "disabled"`. Inference is never mocked silently: a plan must
-name `disabled`, `fixture` (a deterministic test fixture, only in plans marked `"fixture": true` or for tests)
-or `openrouter`.
-
-The legacy host pipeline commands (`run-one`, `run-queue`, `resume`) are **disabled**. They exit 2 and point
-here. `noxx report --config noxx.toml` and `approve-exec` remain.
-
----
-
-## Running tests
-
-After step 3 (Omega build):
-
-```bash
-PYTHONPATH=src python3 -m unittest discover -s tests
-```
-
-- Tests marked `[B]` boot real disposable VMs. They are **skipped, with the reason**, when the VM backend (step 5) is not provisioned.
-- Tests marked `[U]` use mocked peers or no VM at all.
-
-Security acceptance harnesses, which need the VM backend:
-
-```bash
-python3 -I -B scripts/phase2_vm_acceptance.py "$TMPDIR/noxx-p2"    # guest boundary, broker, lifecycle, provenance
-python3 -I -B scripts/phase4_acceptance.py "$TMPDIR/noxx-p4"        # mock broker, end-to-end issues, admission
-/bin/sh scripts/phase5_daemon_smoke.sh                               # service daemon and production launcher
-NOXX_HOSTILE_VM_DIR=<hostile scratch VM dir> /bin/sh scripts/phase5_regression.sh   # everything, plus the full suite
-```
-
-The hostile image used by the Phase 3 attack scripts is described in `scripts/phase3_attacks/README.md`.
-
-### Real Tirion in the VM (Phase 6)
-
-Build the Tirion guest image. The fetcher verifies the release with GnuPG **and** a stdlib OpenPGP verifier
-against `src/noxx/vm/tirion_pins.json`; nothing is executed on the host:
-
-```bash
-.venv/bin/python -I scripts/vm_fetch_alpine.py $NOXX_VM_DIR/images/alpine-3.25-v5 --with git
-.venv/bin/python -I scripts/vm_fetch_tirion.py $NOXX_VM_DIR/tirion-v0.5.0.983          # needs gpg (brew install gnupg)
-.venv/bin/python -I scripts/vm_build_image.py $NOXX_VM_DIR/images/alpine-3.25-v5 $NOXX_VM_DIR/images/guest-v5 \
-    --tirion $NOXX_VM_DIR/tirion-v0.5.0.983                                    # must match src/noxx/vm/pins-tirion.json
-```
-
-The free model key never enters the repository, the environment, the command line or the guest. Create a key
-at https://openrouter.ai/keys (set a credit limit of 0), then store it in an owner-only file **outside** the repository:
-
-```bash
-mkdir -p -m 700 ~/.noxx-secrets
-( umask 077; read -rs -p "OpenRouter key: " K; printf '%s\n' "$K" > ~/.noxx-secrets/openrouter.key; unset K ); echo
-python3 -I -B scripts/phase6_real_repair.py --key-file ~/.noxx-secrets/openrouter.key \
-    --model z-ai/glm-5.3:free --out "$TMPDIR/noxx-p6-real"                     # dry run: checks only, sends nothing
-```
-
-Add `--i-understand-this-sends-real-requests` for the one real attempt. Each run is capped at 20 requests by
-default, and a host-wide quota allows 45 of OpenRouter's 50 free requests per day.
+Please report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md), and never in a public issue.
 
 ## AI tools used
 
@@ -272,6 +270,8 @@ default, and a host-wide quota allows 45 of OpenRouter's 50 free requests per da
   It uses a free-tier model through a restricted provider broker: Google Gemini's free tier (`gemini-helium`),
   or OpenRouter `:free` models. Every run records the model and whether real inference took place
   (`real_inference` in the morning report). Tests and demos use a deterministic provider fixture and say so.
+- **Workflow and quality:** **Omega** orchestrates every run, and **SonarQube** gates both candidate changes and this
+  repository's own code.
 
 ## Licence
 
